@@ -1,9 +1,40 @@
 ---
 
+- name: PRELIM | AUDIT | Discover Interactive UID_MIN and UID_MAX from /etc/login.defs
+  when: discover_int_uid
+  tags: always
+  block:
+    - name: PRELIM | AUDIT | Capture UID_MIN from /etc/login.defs
+      ansible.builtin.command: awk '/^[[:space:]]*UID_MIN[[:space:]]/ {print $2}' /etc/login.defs
+      changed_when: false
+      failed_when: prelim_uid_min_id.rc not in [ 0, 2 ]
+      check_mode: false
+      register: prelim_uid_min_id
+
+    - name: PRELIM | AUDIT | Capture UID_MAX from /etc/login.defs
+      ansible.builtin.command: awk '/^[[:space:]]*UID_MAX[[:space:]]/ {print $2}' /etc/login.defs
+      changed_when: false
+      failed_when: prelim_uid_max_id.rc not in [ 0, 2 ]
+      check_mode: false
+      register: prelim_uid_max_id
+
+    - name: PRELIM | AUDIT | Capture GID_MIN from /etc/login.defs
+      ansible.builtin.command: awk '/^[[:space:]]*GID_MIN[[:space:]]/ {print $2}' /etc/login.defs
+      changed_when: false
+      failed_when: prelim_gid_min_id.rc not in [ 0, 2 ]
+      check_mode: false
+      register: prelim_gid_min_id
+
+    - name: PRELIM | AUDIT | Set facts for interactive UID/GID ranges
+      ansible.builtin.set_fact:
+        min_int_uid: "{{ prelim_uid_min_id.stdout | default(min_int_uid, true) }}"
+        max_int_uid: "{{ prelim_uid_max_id.stdout | default(max_int_uid, true) }}"
+        min_int_gid: "{{ prelim_gid_min_id.stdout | default(min_int_uid, true) }}"
+
 - name: PRELIM | AUDIT | Register if snap being used
-  when: ubtu22cis_rule_1_1_1_6
+  when: ubtu22cis_rule_1_1_1_7
   tags:
-    - rule_1.1.1.2
+    - rule_1.1.1.7
     - always
   ansible.builtin.shell: |
     set -o pipefail
@@ -16,7 +47,7 @@
   register: prelim_snap_pkg_mgr
 
 - name: PRELIM | AUDIT | Register if squashfs is built into the kernel
-  when: ubtu22cis_rule_1_1_1_6
+  when: ubtu22cis_rule_1_1_1_7
   tags: always
   ansible.builtin.shell: |
     set -o pipefail
@@ -38,36 +69,40 @@
   block:
     - name: PRELIM | AUDIT | Section 1.1 | Retrieve mount options - call mount # noqa command-instead-of-module
       ansible.builtin.shell: |
-        mount | awk '{print $1, $3, $5, $6}'
-      changed_when: false
-      check_mode: false
-      register: prelim_mount_output
-
-    - name: PRELIM | AUDIT | Section 1.1 | Retrieve fstab sources to preserve UUID/LABEL entries
-      ansible.builtin.shell: |
         set -o pipefail
-        awk '$0 !~ /^[[:space:]]*#/ && NF >= 2 {print $1, $2}' /etc/fstab
+        mount | awk '{print $1, $3, $5, $6}'
       args:
         executable: /bin/bash
       changed_when: false
       check_mode: false
-      register: prelim_fstab_sources
+      register: prelim_mount_output
+
+    - name: PRELIM | AUDIT | Section 1.1 | Retrieve mount options - read fstab entries
+      ansible.builtin.command:
+        cmd: awk '$0 !~ /^[[:space:]]*#/ && NF >= 4 {print $1, $2, $3, $4, $5 + 0, $6 + 0}' /etc/fstab
+        removes: /etc/fstab
+      changed_when: false
+      check_mode: false
+      register: prelim_fstab_entries
 
     - name: PRELIM | AUDIT | Section 1.1 | Retrieve mount options - build fact
       ansible.builtin.set_fact:
         prelim_mount_point_fs_and_options: >-
-          {%- set fstab_src = {} -%}
-          {%- for line in prelim_fstab_sources.stdout_lines -%}
-          {%- set parts = line.split() -%}
-          {%- if parts | length >= 2 -%}
-          {%- set _ = fstab_src.update({parts[1]: parts[0]}) -%}
-          {%- endif -%}
+          {%- set fstab = {} -%}
+          {%- for line in prelim_fstab_entries.stdout_lines | default([]) -%}
+          {%- set f = line.split() -%}
+          {%- set _ = fstab.update({f[1]: {'src': f[0], 'fs_type': f[2], 'options': f[3].split(','), 'dump': f[4], 'passno': f[5]}}) -%}
           {%- endfor -%}
           {%- set prelim_mount_point_fs_and_options = {} -%}
           {%- for line in prelim_mount_output.stdout_lines -%}
           {%- set fields = line.split() -%}
-          {%- set mount_src = fstab_src.get(fields[1], fields[0]) -%}
-          {%- set _ = prelim_mount_point_fs_and_options.update({fields[1]: {'src': mount_src, 'fs_type': fields[2], 'original_options': fields[3][1:-1].split(','), 'options': fields[3][1:-1].split(',')}}) -%}
+          {%- set kernel_options = fields[3][1:-1].split(',') -%}
+          {%- if fields[1] in fstab -%}
+          {%- set entry = fstab[fields[1]] -%}
+          {%- set _ = prelim_mount_point_fs_and_options.update({fields[1]: {'src': entry['src'], 'fs_type': entry['fs_type'], 'dump': entry['dump'], 'passno': entry['passno'], 'original_options': kernel_options | intersect(entry['options']), 'options': entry['options']}}) -%}
+          {%- else -%}
+          {%- set _ = prelim_mount_point_fs_and_options.update({fields[1]: {'src': fields[0], 'fs_type': fields[2], 'dump': '0', 'passno': '0', 'original_options': kernel_options, 'options': kernel_options}}) -%}
+          {%- endif -%}
           {%- endfor -%}
           {{ prelim_mount_point_fs_and_options }}
 
@@ -100,13 +135,10 @@
 
 - name: PRELIM | AUDIT | Discover dconf systemdb
   when: ubtu22cis_gui or ubtu22cis_desktop_required
-  ansible.builtin.shell: |
-    set -o pipefail
-    grep system-db /etc/dconf/profile/user | cut -d ':' -f2
-  args:
-    executable: /bin/bash
+  tags: always
+  ansible.builtin.command: awk -F ':' '/^[[:space:]]*system-db:/ {print $2; exit}' /etc/dconf/profile/user
   changed_when: false
-  failed_when: prelim_dconf_system_db.rc not in [ 0, 1 ]
+  failed_when: prelim_dconf_system_db.rc not in [ 0, 2 ]
   check_mode: false
   register: prelim_dconf_system_db
 
@@ -123,7 +155,11 @@
     - ubtu22cis_rule_3_1_2
     - not system_is_container
   tags: always
-  ansible.builtin.shell: find /sys/class/net/*/ -type d -name wireless
+  ansible.builtin.shell: |
+    set -o pipefail
+    find /sys/class/net/*/ -type d -name wireless
+  args:
+    executable: /bin/bash
   changed_when: false
   failed_when: prelim_wireless_adapters_exist.rc not in [ 0, 1 ]
   check_mode: false
@@ -152,22 +188,14 @@
     patterns: '*.conf'
   register: prelim_sshd_configs
 
-- name: PRELIM | PATCH | Find all sudoers files.
+- name: PRELIM | AUDIT | Find all sudoers files
   when: ubtu22cis_rule_5_2_4 or ubtu22cis_rule_5_2_5
   tags: always
-  ansible.builtin.shell: "find /etc/sudoers /etc/sudoers.d/ -type f ! -name '*~' ! -name '*.*'"
+  ansible.builtin.command: find /etc/sudoers /etc/sudoers.d/ -type f ! -name '*~' ! -name '*.*'
   changed_when: false
   failed_when: prelim_sudoers_files.rc not in [0, 1]
   check_mode: false
   register: prelim_sudoers_files
-
-- name: "PRELIM | AUDIT | Capture pam config related files"
-  tags: always
-  ansible.builtin.find:
-    paths:
-      - '/usr/share/pam-configs/'
-      - '/etc/pam.d/'
-  register: prelim_pam_conf_files
 
 - name: PRELIM | PATCH | Ensure conf.d directory exists required for 5.3.3.2.x
   when:
@@ -191,8 +219,6 @@
   loop:
     - { path: '/etc/security/pwquality.conf.d', state: 'directory' }
     - { path: '/etc/security/pwquality.conf.d/cis_dummy.conf', state: 'touch' }
-  loop_control:
-    label: "{{ item }}"
 
 - name: "PRELIM | AUDIT | Capture pam security related files"
   tags: always
@@ -202,69 +228,19 @@
     patterns: '*.conf'
   register: prelim_pam_pwquality_confs
 
-- name: PRELIM | AUDIT | Discover Interactive UID MIN and MIN from logins.def
-  when: not discover_int_uid
-  tags: always
-  block:
-    - name: PRELIM | AUDIT | Capture UID_MIN information from logins.def
-      ansible.builtin.shell: |
-        set -o pipefail
-        grep -w "^UID_MIN" /etc/login.defs | awk '{print $NF}'
-      args:
-        executable: /bin/bash
-      changed_when: false
-      check_mode: false
-      register: prelim_uid_min_id
-
-    - name: PRELIM | AUDIT | Capture UID_MAX information from logins.def
-      ansible.builtin.shell: |
-        set -o pipefail
-        grep -w "^UID_MAX" /etc/login.defs | awk '{print $NF}'
-      args:
-        executable: /bin/bash
-      changed_when: false
-      check_mode: false
-      register: prelim_uid_max_id
-
-    - name: PRELIM | AUDIT | Capture GID_MIN information from logins.def
-      ansible.builtin.shell: |
-        set -o pipefail
-        grep -w "^GID_MIN" /etc/login.defs | awk '{print $NF}'
-      args:
-        executable: /bin/bash
-      changed_when: false
-      check_mode: false
-      register: prelim_gid_min_id
-
-    - name: PRELIM | AUDIT | Set_facts for interactive uid/gid
-      ansible.builtin.set_fact:
-        min_int_uid: "{{ prelim_uid_min_id.stdout }}"
-        max_int_uid: "{{ prelim_uid_max_id.stdout }}"
-        min_int_gid: "{{ prelim_gid_min_id.stdout }}"
-
 - name: PRELIM | AUDIT | Interactive Users
   tags: always
-  ansible.builtin.shell: >
-    grep -E -v '^(root|halt|sync|shutdown)' /etc/passwd | awk -F: '(!index($7, "sbin/nologin") && $7 != "/bin/nologin" && $7 != "/bin/false" && $7 != "/dev/null") { print $1 }'
+  ansible.builtin.command: awk -F ':' '$1 !~ /^(root|halt|sync|shutdown)$/ && $7 !~ /(nologin|false)$/ && $7 != "/dev/null" {print $1}' /etc/passwd
   changed_when: false
   check_mode: false
   register: prelim_interactive_usernames
 
 - name: PRELIM | AUDIT | Interactive User accounts home directories
   tags: always
-  ansible.builtin.shell: >
-    grep -E -v '^(root|halt|sync|shutdown)' /etc/passwd | awk -F: '(!index($7, "sbin/nologin") && $7 != "/bin/nologin" && $7 != "/bin/false" && $7 != "/dev/null") { print $6 }'
+  ansible.builtin.command: awk -F ':' '$1 !~ /^(root|halt|sync|shutdown)$/ && $7 !~ /(nologin|false)$/ && $7 != "/dev/null" {print $6}' /etc/passwd
   changed_when: false
   check_mode: false
   register: prelim_interactive_users_home
-
-- name: PRELIM | AUDIT | Interactive UIDs
-  tags: always
-  ansible.builtin.shell: >
-    grep -E -v '^(root|halt|sync|shutdown)' /etc/passwd | awk -F: '(!index($7, "sbin/nologin") && $7 != "/bin/nologin" && $7 != "/bin/false") { print $3 }'
-  changed_when: false
-  check_mode: false
-  register: prelim_interactive_uids
 
 - name: PRELIM | AUDIT | Gather UID 0 accounts other than root
   when: ubtu22cis_rule_5_4_2_1
@@ -274,11 +250,7 @@
     - level1-workstation
     - users
     - always
-  ansible.builtin.shell: |
-    set -o pipefail
-    cat /etc/passwd | awk -F: '($3 == 0 && $1 != "root") {i++;print $1 } END {exit i}'
-  args:
-    executable: /bin/bash
+  ansible.builtin.command: awk -F ':' '($3 == 0 && $1 != "root") {print $1}' /etc/passwd
   changed_when: false
   check_mode: false
   register: prelim_uid_zero_accounts_except_root
@@ -324,11 +296,13 @@
   register: prelim_auditd_conf_files
 
 - name: PRELIM | AUDIT | Check if auditd is immutable before changes
-  when: "'auditd' in ansible_facts['packages']"
+  when:
+    - not system_is_container
+    - "'auditd' in ansible_facts['packages']"
   tags: always
   ansible.builtin.shell: |
     set -o pipefail
-    auditctl -l | grep -c '-e 2'
+    auditctl -s 2>/dev/null | grep -c '^enabled 2$'
   args:
     executable: /bin/bash
   changed_when: false
@@ -372,9 +346,6 @@
     state: present
     lock_timeout: "{{ ubtu22cis_apt_lock_timeout }}"
 
-## Optional
-
-# Added to ensure ssh drop in file exists if not default /etc/ssh/sshd_config
 - name: "PRELIM | PATCH | SSH Config file is not exist"
   when:
     - ubtu22cis_sshd_config_file != '/etc/ssh/sshd_config'

@@ -63,8 +63,9 @@ system_is_ec2: false
 ubtu22cis_uses_root: false
 
 # UID settings for interactive users
-# These are discovered via logins.def if set true
-discover_int_uid: false
+# These are discovered from /etc/login.defs (UID_MIN, UID_MAX, GID_MIN) if set true
+# Set false to use the min_int_uid and max_int_uid values below
+discover_int_uid: true
 # This variable sets the minimum number from which to search for UID
 # Note that the value will be dynamically overwritten if variable `discover_int_uid` has
 # been set to `true`.
@@ -677,7 +678,9 @@ ubtu22cis_warning_banner: |
 ubtu22cis_disable_dynamic_motd: true
 
 ## Controls 1.7.x - Settings for GDM
-# This variable specifies the GNOME configuration database file to which configurations are written.
+# This variable specifies the dconf database named in the user profile (/etc/dconf/profile/user)
+# that controls 1.7.4 - 1.7.9 write to. It is discovered from the profile's system-db entry.
+# 1.7.2 and 1.7.3 always use the gdm profile and database.
 # (See https://help.gnome.org/admin/system-admin-guide/stable/dconf-keyfiles.html.en)
 # The default database is `local`.
 ubtu22cis_dconf_db_name: "{{ prelim_dconf_system_db.stdout | default('local', true) | trim }}"
@@ -847,6 +850,13 @@ ubtu22cis_sudo_package: "sudo"
 ## Control 5.2.3
 # This variable defines the path and file name of the sudo log file.
 ubtu22cis_sudo_logfile: "/var/log/sudo.log"
+
+## Control 5.2.4
+# The following variable specifies a list of users that should not be required to provide a password
+# for escalation. Feel free to edit it according to your needs.
+ubtu22cis_sudoers_exclude_nopasswd_list:
+  - ec2-user
+  - vagrant
 ##  Control 5.2.6
 # This variable sets the duration (in minutes) during which a user's authentication credentials
 # are cached after successfully authenticating using "sudo". This allows the user to execute
@@ -1107,17 +1117,16 @@ ubtu22cis_journal_trustedcertificatefile:
 # These variable specifies how much disk space the journal may use up at most
 # Specify values in bytes or use K, M, G, T, P, E as units for the specified sizes.
 # See https://www.freedesktop.org/software/systemd/man/journald.conf.html for more information.
-# ATTENTION: Uncomment the keyword below when values are set!
-ubtu22cis_journald_systemmaxuse: "#SystemMaxUse="
-ubtu22cis_journald_systemkeepfree: "#SystemKeepFree="
-ubtu22cis_journald_runtimemaxuse: "#RuntimeMaxUse="
-ubtu22cis_journald_runtimekeepfree: "#RuntimeKeepFree="
+# The template writes Keyword=value, so set the value only (site policy)
+ubtu22cis_journald_systemmaxuse: 1G
+ubtu22cis_journald_systemkeepfree: 500M
+ubtu22cis_journald_runtimemaxuse: 200M
+ubtu22cis_journald_runtimekeepfree: 50M
 # This variable specifies, the maximum time to store entries in a single journal
 # file before rotating to the next one. Set to 0 to turn off this feature.
 # The given value is interpreted as seconds, unless suffixed with the units
 # `year`, `month`, `week`, `day`, `h` or `m` to override the default time unit of seconds.
-# ATTENTION: Uncomment the keyword below when values are set!
-ubtu22cis_journald_maxfilesec: "#MaxFileSec="
+ubtu22cis_journald_maxfilesec: 1month
 
 # rsylog settings
 ## Settings for rsyslog

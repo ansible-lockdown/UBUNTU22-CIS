@@ -7,6 +7,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - manual
     - patch
     - rule_3.1.1
     - ipv6
@@ -21,10 +22,11 @@
       register: discovered_ipv6disable_replaced
       notify: Grub update
 
-    - name: "3.1.1 | PATCH | Ensure IPv6 status is identified | Check grub cmdline linux"
+    - name: "3.1.1 | AUDIT | Ensure IPv6 status is identified | Check grub cmdline linux"
+      when: ubtu22cis_ipv6_disable == 'grub'
       ansible.builtin.shell: |
         set -o pipefail
-        grep "GRUB_CMDLINE_LINUX=" /etc/default/grub | cut -f2 -d'"'
+        grep "^GRUB_CMDLINE_LINUX=" /etc/default/grub | cut -f2 -d'"'
       args:
         executable: /bin/bash
       changed_when: false
@@ -44,19 +46,15 @@
         backrefs: true
       notify: Grub update
 
-    - name: "3.1.1 | PATCH | Ensure IPv6 status is identified | Remove net.ipv6.conf.all.disable_ipv6"
+    - name: "3.1.1 | PATCH | Ensure IPv6 status is identified | Disable IPv6 via sysctl | Set Fact"
       when: ubtu22cis_ipv6_disable == 'sysctl'
-      ansible.builtin.template:
-        src: "{{ item }}.j2"
-        dest: "/{{ item }}"
-        owner: root
-        group: root
-        mode: 'g-wx,o-rwx'
-      notify: Flush ipv6 route table
-      loop:
-        - etc/sysctl.d/60-disable_ipv6.conf
-      loop_control:
-        label: "{{ item }}"
+      ansible.builtin.set_fact:
+        ubtu22cis_sysctl_update: true
+
+    - name: "3.1.1 | PATCH | Ensure IPv6 status is identified | Disable IPv6 via sysctl"
+      when: ubtu22cis_ipv6_disable == 'sysctl'
+      ansible.builtin.debug:
+        msg: "Control being set via post action 'Update sysctl' which writes to /etc/sysctl.d/60-disable_ipv6.conf"
 
 - name: "3.1.2 | PATCH | Ensure wireless interfaces are not available"
   when:
@@ -65,21 +63,35 @@
     - prelim_wireless_adapters_exist.stdout | length > 0
   tags:
     - level1-server
+    - automated
     - patch
     - rule_3.1.2
     - wireless
     - NIST800-53R5_CM-7
-  vars:
-    warn_control_id: '3.1.2'
   block:
-    - name: "3.1.2 | PATCH | Ensure wireless interfaces are not available | find wireless files"
+    - name: "3.1.2 | AUDIT | Ensure wireless interfaces are not available | Discover wireless driver modules in use"
+      ansible.builtin.shell: |
+        set -o pipefail
+        for l_dir in $(find /sys/class/net/*/ -type d -name wireless); do
+          l_mod="$(readlink -e "$(dirname "$l_dir")"/device/driver/module)" || continue
+          basename "$l_mod"
+        done | sort -u
+      args:
+        executable: /bin/bash
+      changed_when: false
+      failed_when: discovered_wireless_modules_in_use.rc not in [ 0, 1 ]
+      check_mode: false
+      register: discovered_wireless_modules_in_use
+
+    - name: "3.1.2 | AUDIT | Ensure wireless interfaces are not available | Find wireless driver modules"
       ansible.builtin.find:
-        path: /lib/modules/{{ ansible_facts['kernel'] }}/kernel/drivers/net/wireless
+        paths: /lib/modules/{{ ansible_facts['kernel'] }}/kernel/drivers/net/wireless
         patterns: "*.ko"
+        recurse: true
       register: discovered_loaded_wireless_modules
 
     - name: "3.1.2 | PATCH | Ensure wireless interfaces are not available | add to blacklist"
-      when: discovered_loaded_wireless_modules.matched > 0
+      when: discovered_loaded_wireless_modules.matched > 0 or discovered_wireless_modules_in_use.stdout_lines | length > 0
       ansible.builtin.template:
         src: etc/modprobe.d/blacklist-wireless.conf.j2
         dest: /etc/modprobe.d/blacklist-wireless.conf
@@ -87,11 +99,17 @@
         group: root
         mode: 'go-rwx'
 
+    - name: "3.1.2 | PATCH | Ensure wireless interfaces are not available | Reboot required while a wireless driver module is loaded"
+      when: discovered_wireless_modules_in_use.stdout_lines | length > 0
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
+
 - name: "3.1.3 | PATCH | Ensure bluetooth services are not in use"
   when: ubtu22cis_rule_3_1_3
   tags:
     - level1-server
     - level2-workstation
+    - automated
     - patch
     - bluetooth
     - rule_3.1.3
@@ -110,9 +128,9 @@
       when:
         - not ubtu22cis_bluetooth_service
         - ubtu22cis_bluetooth_mask
-      notify: Systemd daemon reload
       ansible.builtin.systemd:
         name: bluetooth.service
         enabled: "{{ ('bluez' in ansible_facts['packages']) | ternary(false, omit) }}"
         state: "{{ ('bluez' in ansible_facts['packages']) | ternary('stopped', omit) }}"
         masked: true
+      notify: Systemd daemon reload

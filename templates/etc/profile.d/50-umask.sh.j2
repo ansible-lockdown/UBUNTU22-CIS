@@ -1,5 +1,7 @@
 {{ file_managed_by_ansible }}
 
-# Set umask with highest precedence
+# Set umask {{ ubtu22cis_bash_umask }} unless the current umask is already as restrictive
 
-umask {{ ubtu22cis_bash_umask }}
+if [ "$(( $(umask) & 0{{ ubtu22cis_bash_umask }} ))" -ne "$(( 0{{ ubtu22cis_bash_umask }} ))" ]; then
+  umask {{ ubtu22cis_bash_umask }}
+fi

@@ -3,4 +3,4 @@
 # YOUR CHANGES WILL BE LOST!
 
 [Mount]
-Options=mode=1777,strictatime,{% if ubtu22cis_rule_1_1_2_1_2 %}nodev,{% endif %}{% if ubtu22cis_rule_1_1_2_1_3 %}nosuid,{% endif %}{% if ubtu22cis_rule_1_1_2_1_4 %}noexec{% endif %}
+Options={{ (ubtu22cis_tmp_partition_mount_options + (['nodev'] if ubtu22cis_rule_1_1_2_1_2 else []) + (['nosuid'] if ubtu22cis_rule_1_1_2_1_3 else []) + (['noexec'] if ubtu22cis_rule_1_1_2_1_4 else [])) | join(',') }}

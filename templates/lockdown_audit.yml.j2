@@ -23,6 +23,9 @@ run_heavy_tests: {{ audit_run_heavy_tests }}
 #  True is BIOS based system else set to false
 ubtu22_legacy_boot: true
 
+# Interactive UID_MIN discovered from /etc/login.defs, used by the auid audit rule tests
+min_int_uid: {{ min_int_uid }}
+
 ##
 ## Rule-specific switches
 ##
@@ -427,6 +430,7 @@ ubtu22cis_rule_7_2_7: {{ ubtu22cis_rule_7_2_7 }}
 ubtu22cis_rule_7_2_8: {{ ubtu22cis_rule_7_2_8 }}
 ubtu22cis_rule_7_2_9: {{ ubtu22cis_rule_7_2_9 }}
 ubtu22cis_rule_7_2_10: {{ ubtu22cis_rule_7_2_10 }}
+############
 
 
 ## System functionality configuration variables
@@ -454,11 +458,12 @@ ubtu22cis_ipv6_required: {{ ubtu22cis_ipv6_required }}
 # This variable governs, whether CIS rules regarding GDM
 # and X-Windows are carried out.
 ubtu22cis_desktop_required: {{ ubtu22cis_desktop_required }}
+ubtu22cis_gui: {{ ubtu22cis_gui }}
 
 ## Section 1
 
 # If system uses squashfs e.g. snap package manager set true
-ubtu22cis_squashfs_required:{% if prelim_snap_pkg_mgr.stdout == 1 %} true{% else %} false{% endif %}
+ubtu22cis_squashfs_required: {{ (prelim_snap_pkg_mgr.stdout | default('0') | int > 0) or (prelim_squashfs_builtin.rc | default(1) == 0) }}
 
 ## Controls 1.3.1.3 and 1.3.1.4 Ensure all AppArmor Profiles are in enforce (1.3.1.3/4) or complain (1.3.1.3) mode
 
@@ -643,12 +648,18 @@ ubtu22cis_is_syslog_server: {{ ubtu22cis_system_is_log_server }}
 
 ### Section 5
 
+# sshd config file the role manages (drop-in or /etc/ssh/sshd_config)
+ubtu22cis_sshd_config_file: {{ ubtu22cis_sshd_config_file }}
+
+# 5.1.4 - sshd Allow/Deny lists are only managed when true
+ubtu22cis_sshd_limited: {{ ubtu22cis_sshd_limited }}
+
 ## - 5.1.4 - Ensure SSH access is limited
 # This variable, if specified, configures a list of USER name patterns, separated by spaces, to allow SSH
 # access for users whose user name matches one of the patterns. This is done
 # by setting the value of `AllowUsers` option in `/etc/ssh/sshd_config` file.
 # If an USER@HOST format will be used, the specified user will be allowed only on that particular host.
-ubtu22cis_sshd_allowusers: "{% if ansible_facts['user_id'] != 'root' %}{{ ansible_facts['user_id'] }}{% elif ansible_facts['env']['SUDO_USER'] is defined %}{{ ansible_facts['env']['SUDO_USER'] }}{% endif %} {{ ubtu22cis_sshd_allowusers }}"
+ubtu22cis_sshd_allowusers: "{{ ubtu22cis_sshd_allowusers }}"
 
 # (String) This variable, if specified, configures a list of GROUP name patterns, separated by spaces, to allow SSH access
 # for users whose primary group or supplementary group list matches one of the patterns. This is done
@@ -690,6 +701,9 @@ ubtu22cis_sugroup: {{ ubtu22cis_sugroup }}
 
 # var log location variable
 ubtu22_varlog_location: {{ ubtu22cis_sudo_logfile }}
+
+## 5.2.4 users the role leaves with NOPASSWD in sudoers
+ubtu22cis_sudoers_exclude_nopasswd_list: {{ ubtu22cis_sudoers_exclude_nopasswd_list | to_json }}
 
 # Section 6
 #### remote and destination log server name

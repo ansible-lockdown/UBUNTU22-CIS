@@ -10,6 +10,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /tmp"
 
 - name: "Remounting /tmp"
@@ -39,6 +41,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /dev/shm"
 
 - name: "Remounting /dev/shm"
@@ -58,6 +62,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /home"
 
 - name: "Remounting /home"
@@ -77,6 +83,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /var"
 
 - name: "Remounting /var"
@@ -96,6 +104,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /var/tmp"
 
 - name: "Remounting /var/tmp"
@@ -115,6 +125,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /var/log"
 
 - name: "Remounting /var/log"
@@ -134,6 +146,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /var/log/audit"
 
 - name: "Remounting /var/log/audit"
@@ -147,7 +161,6 @@
 - name: Grub update
   ansible.builtin.command: update-grub
   changed_when: true
-  failed_when: false
   notify: Set_reboot_required
 
 - name: Restart timeservice
@@ -170,6 +183,7 @@
     state: restarted
 
 - name: Restart syslog service
+  when: not ansible_check_mode or ubtu22cis_syslog_service in ansible_facts['packages']
   ansible.builtin.systemd:
     name: "{{ ubtu22cis_syslog_service }}"
     state: restarted
@@ -193,26 +207,23 @@
   when:
     - ubtu22cis_flush_ipv4_route | default(false)
     - not system_is_container
-  ansible.posix.sysctl:
-    name: net.ipv4.route.flush
-    value: '1'
-    sysctl_set: true
+  ansible.builtin.command: sysctl -w net.ipv4.route.flush=1
+  changed_when: true
 
 - name: Flush ipv6 route table
   when:
     - ubtu22cis_flush_ipv6_route | default(false)
     - not system_is_container
     - ubtu22cis_ipv6_required
-  ansible.posix.sysctl:
-    name: net.ipv6.route.flush
-    value: '1'
-    sysctl_set: true
+  ansible.builtin.command: sysctl -w net.ipv6.route.flush=1
+  changed_when: true
 
 - name: Reload sysctl
   ansible.builtin.command: sysctl --system
   changed_when: true
 
 - name: Reload ufw
+  when: not ansible_check_mode or 'ufw' in ansible_facts['packages']
   community.general.ufw:
     state: reloaded
 
@@ -238,21 +249,24 @@
 
 - name: Auditd rules reload
   when:
-    - prelim_auditd_immutable_check is defined
-    - prelim_auditd_immutable_check.stdout | default('0') == '0'
+    - not system_is_container
+    - prelim_auditd_immutable_check.rc | default(1) != 0
   ansible.builtin.command: augenrules --load
   changed_when: true
 
 - name: Audit_immutable_fact
   when:
     - discovered_audit_rules_updated.changed
-    - auditd_immutable_check is defined
+    - prelim_auditd_immutable_check.rc | default(1) == 0
   ansible.builtin.debug:
     msg: "Reboot required for auditd to apply new rules as immutable set"
+  changed_when: true
   notify: Set_reboot_required
 
 - name: Restart auditd
-  when: discovered_audit_rules_updated is defined
+  when:
+    - not system_is_container
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   ansible.builtin.command: service auditd restart  # noqa command-instead-of-module
   changed_when: true
 

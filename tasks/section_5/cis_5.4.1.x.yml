@@ -5,6 +5,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_5.4.1.1
     - user
@@ -41,33 +42,32 @@
     - name: "5.4.1.1 | AUDIT | Ensure password expiration is configured | Add warning if ansible user found as break connection"
       when:
         - ubtu22cis_disruption_high
-        - ansible_user in discovered_passwd_max_days.stdout
+        - (ansible_user | default(ansible_facts['env']['SUDO_USER'] | default(ansible_facts['env']['USER']))) in discovered_passwd_max_days.stdout_lines
       ansible.builtin.debug:
         msg: "Warning!! Your ansible user found to be not compliant with maxdays - Manual intervention required"
 
-    - name: 5.4.1.1 | AUDIT | Ensure password expiration is configured | Warn count"
+    - name: "5.4.1.1 | AUDIT | Ensure password expiration is configured | Warn count"
       when:
         - ubtu22cis_disruption_high
-        - ansible_user in discovered_passwd_max_days.stdout
+        - (ansible_user | default(ansible_facts['env']['SUDO_USER'] | default(ansible_facts['env']['USER']))) in discovered_passwd_max_days.stdout_lines
       ansible.builtin.import_tasks:
         file: warning_facts.yml
 
     - name: "5.4.1.1 | PATCH | Ensure password expiration is configured | Set existing users PASS_MAX_DAYS"
       when:
         - ubtu22cis_disruption_high
-        - item != (ansible_user)
+        - item != (ansible_user | default(ansible_facts['env']['SUDO_USER'] | default(ansible_facts['env']['USER'])))
       ansible.builtin.command: "chage --maxdays {{ ubtu22cis_pass_max_days }} {{ item }}"
       failed_when: false
       changed_when: discovered_passwd_max_days.stdout | length > 0
       loop: "{{ discovered_passwd_max_days.stdout_lines }}"
-      loop_control:
-        label: "{{ item }}"
 
 - name: "5.4.1.2 | PATCH | Ensure minimum password days is configured"
   when: ubtu22cis_rule_5_4_1_2
   tags:
     - level2-server
     - level2-workstation
+    - manual
     - patch
     - rule_5.4.1.2
     - user
@@ -81,7 +81,7 @@
         regexp: '^PASS_MIN_DAYS|^#PASS_MIN_DAYS'
         line: 'PASS_MIN_DAYS {{ ubtu22cis_pass_min_days }}'
 
-    - name: "5.4.1.2 | PATCH | Ensure minimum password days is configured | Get existing users PASS_MIN_DAYS"
+    - name: "5.4.1.2 | AUDIT | Ensure minimum password days is configured | Get existing users PASS_MIN_DAYS"
       ansible.builtin.command: "awk -F: '(/^[^:]+:[^!*]/ && ($4<{{ ubtu22cis_pass_min_days }})) {print $1}' /etc/shadow"
       changed_when: false
       failed_when: discovered_passwd_min_days.rc not in [0, 1]
@@ -96,14 +96,13 @@
       failed_when: false
       changed_when: discovered_passwd_min_days.stdout |length > 0
       loop: "{{ discovered_passwd_min_days.stdout_lines }}"
-      loop_control:
-        label: "{{ item }}"
 
 - name: "5.4.1.3 | PATCH | Ensure password expiration warning days is configured"
   when: ubtu22cis_rule_5_4_1_3
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_5.4.1.3
     - user
@@ -117,8 +116,8 @@
         regexp: '^PASS_WARN_AGE|^#PASS_WARN_AGE'
         line: 'PASS_WARN_AGE {{ ubtu22cis_pass_warn_age }}'
 
-    - name: "5.4.1.3 | PATCH | Ensure password expiration warning days is configured | Get existing users PASS_WARN_AGE"
-      ansible.builtin.shell: "awk -F: '(/^[^:]+:[^!*]/ && $6<{{ ubtu22cis_pass_warn_age }}){print $1}' /etc/shadow"
+    - name: "5.4.1.3 | AUDIT | Ensure password expiration warning days is configured | Get existing users PASS_WARN_AGE"
+      ansible.builtin.command: "awk -F: '(/^[^:]+:[^!*]/ && $6<{{ ubtu22cis_pass_warn_age }}){print $1}' /etc/shadow"
       changed_when: false
       failed_when: discovered_passwd_warn_days.rc not in [0, 1]
       check_mode: false
@@ -132,14 +131,13 @@
       failed_when: false
       changed_when: discovered_passwd_warn_days.stdout | length > 0
       loop: "{{ discovered_passwd_warn_days.stdout_lines }}"
-      loop_control:
-        label: "{{ item }}"
 
 - name: "5.4.1.4 | PATCH | Ensure strong password hashing algorithm is configured"
   when: ubtu22cis_rule_5_4_1_4
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_5.4.1.4
     - pam
@@ -154,6 +152,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_5.4.1.5
     - user
@@ -193,20 +192,19 @@
       when:
         - ubtu22cis_disruption_high
         - discovered_passwd_inactive_users.stdout | length > 0
-        - (item != 'root') and (not ubtu22cis_uses_root)
+        - (item != 'root') or (not ubtu22cis_uses_root)
       ansible.builtin.command: chage --inactive {{ ubtu22cis_pass_inactive }} {{ item }}
       failed_when: false
       changed_when: true
       with_items:
         - "{{ ubtu22cis_passwd | map(attribute='id') | list | intersect(discovered_passwd_inactive_users.stdout_lines) | list }}"
-      loop_control:
-        label: "{{ item }}"
 
 - name: "5.4.1.6 | PATCH | Ensure all users last password change date is in the past"
   when: ubtu22cis_rule_5_4_1_6
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_5.4.1.6
     - user
@@ -217,7 +215,11 @@
     warn_control_id: '5.4.1.6'
   block:
     - name: "5.4.1.6 | AUDIT | Ensure all users last password change date is in the past | Get current date in Unix Time"
-      ansible.builtin.shell: echo $(($(date --utc --date "$1" +%s)/86400))
+      ansible.builtin.shell: |
+        set -o pipefail
+        echo $(($(date --utc --date "$1" +%s)/86400))
+      args:
+        executable: /bin/bash
       changed_when: false
       failed_when: discovered_current_time.rc not in [0, 1]
       check_mode: false
@@ -255,5 +257,3 @@
       changed_when: true
       with_items:
         - "{{ discovered_passwd_future_user_list.stdout_lines }}"
-      loop_control:
-        label: "{{ item }}"

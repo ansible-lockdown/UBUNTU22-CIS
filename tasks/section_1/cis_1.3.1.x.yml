@@ -8,6 +8,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_1.3.1.1
     - apparmor
@@ -22,65 +23,25 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_1.3.1.2
     - apparmor
     - NIST800-53R5_AC-3
   block:
-    - name: "1.3.1.2 | AUDIT | Ensure AppArmor is enabled | Get current settings"
-      ansible.builtin.shell: |
-        set -o pipefail
-        grep "GRUB_CMDLINE_LINUX=" /etc/default/grub | cut -f2 -d'"'
-      args:
-        executable: /bin/bash
-      changed_when: false
-      failed_when: discovered_cmdline_settings.rc not in [0, 1]
-      check_mode: false
-      register: discovered_cmdline_settings
+    - name: "1.3.1.2 | AUDIT | Ensure AppArmor is enabled | Discover grub.d files"
+      ansible.builtin.find:
+        paths: /etc/default/grub.d
+        patterns: '*.cfg'
+      register: discovered_grub_d_files
 
-    - name: "1.3.1.2 | PATCH | Ensure AppArmor is enabled | Set apparmor settings if none exist"
-      when: discovered_cmdline_settings.stdout is not search('apparmor=')
-      ansible.builtin.lineinfile:
-        path: /etc/default/grub
-        regexp: ^(GRUB_CMDLINE_LINUX=")(|apparmor=\d\s)(.*\w+")
-        line: \1apparmor=1 \3
-        backrefs: true
-      notify: Grub update
-
-    - name: "1.3.1.2 | PATCH | Ensure AppArmor is enabled | Set security settings if none exist"
-      when: discovered_cmdline_settings.stdout is not search('security=')
-      ansible.builtin.lineinfile:
-        path: /etc/default/grub
-        regexp: ^(GRUB_CMDLINE_LINUX=")(|security=\w+\s)(.*\w+")
-        line: \1security=apparmor \3
-        backrefs: true
-      notify: Grub update
-
-    - name: "1.3.1.2 | PATCH | Ensure AppArmor is enabled | Set apparmor settings if none exist"
-      when:
-        - "'apparmor' not in discovered_cmdline_settings.stdout"
-        - "'security' not in discovered_cmdline_settings.stdout"
-      ansible.builtin.lineinfile:
-        path: /etc/default/grub
-        regexp: '^GRUB_CMDLINE_LINUX='
-        line: 'GRUB_CMDLINE_LINUX="apparmor=1 security=apparmor {{ discovered_cmdline_settings.stdout }}"'
-        insertafter: '^GRUB_'
-      notify: Grub update
-
-    - name: "1.3.1.2 | PATCH | Ensure AppArmor is enabled | Replace apparmor settings when exists"
-      when:
-        - "'apparmor' in discovered_cmdline_settings.stdout or
-          'security' in discovered_cmdline_settings.stdout"
+    - name: "1.3.1.2 | PATCH | Ensure AppArmor is enabled | Remove apparmor=0"
       ansible.builtin.replace:
-        path: /etc/default/grub
-        regexp: "{{ item.regexp }}"
-        replace: "{{ item.replace }}"
-      with_items:
-        - { regexp: 'apparmor=\w+', replace: 'apparmor=1' }
-        - { regexp: 'security=\w+', replace: 'security=apparmor' }
+        path: "{{ item }}"
+        regexp: '\s*\bapparmor=0\b'
+        replace: ''
+      loop: "{{ ['/etc/default/grub'] + (discovered_grub_d_files.files | map(attribute='path') | list) }}"
       notify: Grub update
-      loop_control:
-        label: "{{ item }}"
 
 # Controls 1.3.1.4 and 1.3.1.3 target the same setting and thus should not be run together.
 # Because control 1.3.1.4 is stricter than 1.3.1.3, we need to change the order --
@@ -93,6 +54,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - scored
     - patch
     - rule_1.3.1.4
@@ -117,7 +79,11 @@
       register: discovered_apparmor_pre_count
 
     - name: "1.3.1.4 | PATCH | Ensure all AppArmor Profiles are enforcing | Apply enforcing to /etc/apparmor.d profiles"
-      ansible.builtin.shell: aa-enforce /etc/apparmor.d/*
+      ansible.builtin.shell: |
+        set -o pipefail
+        aa-enforce /etc/apparmor.d/*
+      args:
+        executable: /bin/bash
       changed_when: false
       failed_when: discovered_apparmor_enforce_apply.rc != 0
       register: discovered_apparmor_enforce_apply
@@ -147,6 +113,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_1.3.1.3
     - apparmor
@@ -176,7 +143,11 @@
       register: discovered_apparmor_complain_pre_count
 
     - name: "1.3.1.3 | PATCH | Ensure all AppArmor Profiles are not disabled | Apply complaining/enforcing to /etc/apparmor.d profiles"
-      ansible.builtin.shell: aa-{{ ubtu22cis_apparmor_mode }} /etc/apparmor.d/*
+      ansible.builtin.shell: |
+        set -o pipefail
+        aa-{{ ubtu22cis_apparmor_mode }} /etc/apparmor.d/*
+      args:
+        executable: /bin/bash
       changed_when: false
       failed_when: discovered_apparmor_mode_apply.rc != 0
       register: discovered_apparmor_mode_apply

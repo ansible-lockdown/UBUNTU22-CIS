@@ -1,5 +1,4 @@
 ---
-# Post tasks
 
 - name: POST | Update sysctl
   when:
@@ -21,8 +20,6 @@
     - Reload sysctl
     - Flush ipv4 route table
     - Flush ipv6 route table
-  loop_control:
-    label: "{{ item }}"
 
 - name: POST | flush handlers
   ansible.builtin.meta: flush_handlers

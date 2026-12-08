@@ -14,7 +14,7 @@
 - name: Pre Audit Setup | Download audit binary
   when: get_audit_binary_method == 'download'
   ansible.builtin.get_url:
-    url: "{{ audit_bin_url }}{{ audit_pkg_arch_name }}"
+    url: "{{ audit_bin_url }}{{ audit_pkg_arch_name | lower }}"
     dest: "{{ audit_bin }}"
     owner: root
     group: root
@@ -24,7 +24,7 @@
 - name: Pre Audit Setup | Copy audit binary
   when: get_audit_binary_method == 'copy'
   ansible.builtin.copy:
-    src: "{{ audit_bin_copy_location }}/goss-linux-{{ audit_pkg_arch_name }}"
+    src: "{{ audit_bin_copy_location }}/syver-linux-{{ audit_pkg_arch_name | lower }}"
     dest: "{{ audit_bin }}"
     owner: root
     group: root

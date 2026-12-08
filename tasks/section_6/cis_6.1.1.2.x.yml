@@ -7,6 +7,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - journald
     - rule_6.1.1.2.1
@@ -22,9 +23,11 @@
   when:
     - ubtu22cis_rule_6_1_1_2_2
     - not ubtu22cis_system_is_log_server
+    - not ansible_check_mode or 'systemd-journal-remote' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
+    - manual
     - patch
     - journald
     - rule_6.1.1.2.2
@@ -40,16 +43,16 @@
     - { regexp: 'ServerCertificateFile=', line: 'ServerCertificateFile={{ ubtu22cis_journal_servercertificatefile }}'}
     - { regexp: 'TrustedCertificateFile=', line: 'TrustedCertificateFile={{ ubtu22cis_journal_trustedcertificatefile }}'}
   notify: Restart systemd_journal_upload
-  loop_control:
-    label: "{{ item }}"
 
 - name: "6.1.1.2.3 | PATCH | Ensure systemd-journal-upload is enabled and active"
   when:
     - not ubtu22cis_system_is_log_server
     - ubtu22cis_rule_6_1_1_2_3
+    - not ansible_check_mode or 'systemd-journal-remote' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - journald
     - rule_6.1.1.2.3
@@ -64,9 +67,11 @@
   when:
     - not ubtu22cis_system_is_log_server
     - ubtu22cis_rule_6_1_1_2_4
+    - not ansible_check_mode or 'systemd-journal-remote' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - journald
     - rule_6.1.1.2.4
@@ -81,5 +86,3 @@
   loop:
     - systemd-journal-remote.socket
     - systemd-journal-remote.service
-  loop_control:
-    label: "{{ item }}"

@@ -15,18 +15,18 @@
     fail_msg: "You must use Ansible {{ min_ansible_version }} or greater"
     success_msg: "This role is running a supported version of ansible {{ ansible_version.full }} >= {{ min_ansible_version }}"
 
-#  This control should always run as this can pass on unintended issues.
 - name: "Check password set for connecting user"
   when:
     - ubtu22cis_rule_5_2_4
     - ansible_facts['env']['SUDO_USER'] is defined
+    - ansible_facts['env']['SUDO_USER'] not in ubtu22cis_sudoers_exclude_nopasswd_list
   tags: always
   no_log: true
   block:
-    - name: Capture current password state of connecting user"
+    - name: "Check password set for connecting user | Capture password state"
       ansible.builtin.shell: |
         set -o pipefail
-        grep -w {{ ansible_facts['env']['SUDO_USER'] }} /etc/shadow | awk -F: '{print $2}'
+        awk -F: -v u='{{ ansible_facts['env']['SUDO_USER'] }}' '$1 == u {print $2; f=1} END {if (!f) print "not found"}' /etc/shadow
       args:
         executable: /bin/bash
       changed_when: false
@@ -34,10 +34,18 @@
       check_mode: false
       register: prelim_ansible_user_password_set
 
+    - name: "Check password set for connecting user | No local account"
+      when: prelim_ansible_user_password_set.stdout == "not found"
+      ansible.builtin.debug:
+        msg: "No local account found for {{ ansible_facts['env']['SUDO_USER'] }} - local password checks skipped"
+
     - name: "Assert that password set for {{ ansible_facts['env']['SUDO_USER'] }} and account not locked"  # noqa name[template]
+      when: prelim_ansible_user_password_set.stdout != "not found"
       ansible.builtin.assert:
-        that: prelim_ansible_user_password_set.stdout != "!!" and prelim_ansible_user_password_set.stdout | length > 10
-        fail_msg: "You have {{ sudo_password_rule }} enabled but the user = {{ ansible_facts['env']['SUDO_USER'] }} has no password set - It can break access"
+        that:
+          - prelim_ansible_user_password_set.stdout | length > 10
+          - not prelim_ansible_user_password_set.stdout.startswith('!')
+        fail_msg: "You have {{ sudo_password_rule }} enabled but the user = {{ ansible_facts['env']['SUDO_USER'] }} has no password set or is locked - It can break access"
         success_msg: "You have a password set for sudo user {{ ansible_facts['env']['SUDO_USER'] }}"
       vars:
         sudo_password_rule: ubtu22cis_rule_5_2_4  # pragma: allowlist secret
@@ -82,7 +90,7 @@
     - name: Check ubtu22cis_grub_user password variable has been changed | check password is set
       ansible.builtin.shell: |
         set -o pipefail
-        grep ^{{ ubtu22cis_grub_user }} /etc/shadow | awk -F : '{print $2}'
+        awk -F: -v u='{{ ubtu22cis_grub_user }}' '$1 == u {print $2}' /etc/shadow
       args:
         executable: /bin/bash
       changed_when: false
@@ -198,7 +206,9 @@
     file: section_7/main.yml
 
 - name: Run auditd logic
-  when: update_audit_template
+  when:
+    - update_audit_template
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags: always
   ansible.builtin.import_tasks:
     file: auditd.yml

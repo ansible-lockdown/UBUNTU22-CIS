@@ -20,8 +20,6 @@
         group: root
         mode: 'u-x,go-rwx'
       loop: "{{ prelim_sshd_configs.files }}"
-      loop_control:
-        label: "{{ item }}"
 
     - name: "5.1.1 | PATCH | Ensure access to /etc/ssh/sshd_config is configured | sshd_config"
       ansible.builtin.file:
@@ -58,8 +56,6 @@
         group: "{{ 'ssh_keys' if (item.gr_name == 'ssh_keys') else 'root' }}"
         mode: "{{ 'u-x,g-wx,o-rwx' if (item.gr_name == 'ssh_keys') else 'u-x,go-rwx' }}"
       loop: "{{ discovered_ssh_private_host_key.files }}"
-      loop_control:
-        label: "{{ item.path }}"
 
 - name: "5.1.3 | PATCH | Ensure access to SSH public host key files is configured"
   when: ubtu22cis_rule_5_1_3
@@ -89,8 +85,6 @@
         group: root
         mode: 'go-wx'
       loop: "{{ discovered_ssh_public_host_key.files }}"
-      loop_control:
-        label: "{{ item.path }}"
 
 - name: "5.1.4 | PATCH | Ensure sshd access is configured"
   when:
@@ -110,32 +104,40 @@
       when: "ubtu22cis_sshd_allowusers | length > 0"
       ansible.builtin.lineinfile:
         path: "{{ ubtu22cis_sshd_config_file }}"
-        regexp: "^AllowUsers"
+        regexp: '(?i)^AllowUsers\b'
         line: AllowUsers {{ ubtu22cis_sshd_allowusers }}
+        insertbefore: '(?i)^\s*(Include|Match)\s'
+        firstmatch: true
       notify: Restart sshd
 
     - name: "5.1.4 | PATCH | Ensure sshd access is configured | Add line to sshd_config for allowgroups"
       when: "ubtu22cis_sshd_allowgroups | length > 0"
       ansible.builtin.lineinfile:
         path: "{{ ubtu22cis_sshd_config_file }}"
-        regexp: "^AllowGroups"
+        regexp: '(?i)^AllowGroups\b'
         line: AllowGroups {{ ubtu22cis_sshd_allowgroups }}
+        insertbefore: '(?i)^\s*(Include|Match)\s'
+        firstmatch: true
       notify: Restart sshd
 
     - name: "5.1.4 | PATCH | Ensure sshd access is configured | Add line to sshd_config for denyusers"
       when: "ubtu22cis_sshd_denyusers | length > 0"
       ansible.builtin.lineinfile:
         path: "{{ ubtu22cis_sshd_config_file }}"
-        regexp: "^DenyUsers"
+        regexp: '(?i)^DenyUsers\b'
         line: DenyUsers {{ ubtu22cis_sshd_denyusers }}
+        insertbefore: '(?i)^\s*(Include|Match)\s'
+        firstmatch: true
       notify: Restart sshd
 
     - name: "5.1.4 | PATCH | Ensure sshd access is configured | Add line to sshd_config for denygroups"
       when: "ubtu22cis_sshd_denygroups | length > 0"
       ansible.builtin.lineinfile:
         path: "{{ ubtu22cis_sshd_config_file }}"
-        regexp: "^DenyGroups"
+        regexp: '(?i)^DenyGroups\b'
         line: DenyGroups {{ ubtu22cis_sshd_denygroups }}
+        insertbefore: '(?i)^\s*(Include|Match)\s'
+        firstmatch: true
       notify: Restart sshd
 
 - name: "5.1.5 | PATCH | Ensure sshd Banner is configured"
@@ -153,10 +155,13 @@
     - NIST800-53R5_IA-5
     - rule_5.1.5
   notify: Restart sshd
-  ansible.builtin.replace:
+  ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: ^(#?)\s*Banner.*$
-    replace: Banner /etc/issue.net
+    regexp: '(?i)^Banner\b'
+    line: Banner /etc/issue.net
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
+    validate: sshd -t -f %s
 
 - name: "5.1.6 | PATCH | Ensure sshd Ciphers are configured"
   when: ubtu22cis_rule_5_1_6
@@ -170,10 +175,11 @@
     - NIST800-53R5_SC-8
     - rule_5.1.6
   ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: ^Ciphers
+    path: "{{ ubtu22cis_sshd_config_file }}"
+    regexp: '(?i)^Ciphers\b'
     line: "Ciphers {{ ubtu22cis_sshd_ciphers | join(',') }}"
-    insertafter: '^# Ciphers and keying'
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
     validate: 'sshd -t -f %s'
   notify: Restart sshd
 
@@ -195,17 +201,21 @@
     - name: "5.1.7 | PATCH | Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured | Add line in sshd_config for ClientAliveInterval"
       ansible.builtin.lineinfile:
         path: "{{ ubtu22cis_sshd_config_file }}"
-        regexp: '^ClientAliveInterval'
+        regexp: '(?i)^ClientAliveInterval\b'
         line: "ClientAliveInterval {{ ubtu22cis_sshd_clientaliveinterval }}"
         validate: sshd -t -f %s
+        insertbefore: '(?i)^\s*(Include|Match)\s'
+        firstmatch: true
       notify: Restart sshd
 
     - name: "5.1.7 | PATCH | Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured | Ensure SSH ClientAliveCountMax set to <= 3"
       ansible.builtin.lineinfile:
         path: "{{ ubtu22cis_sshd_config_file }}"
-        regexp: '^ClientAliveCountMax'
+        regexp: '(?i)^ClientAliveCountMax\b'
         line: "ClientAliveCountMax {{ ubtu22cis_sshd_clientalivecountmax }}"
         validate: sshd -t -f %s
+        insertbefore: '(?i)^\s*(Include|Match)\s'
+        firstmatch: true
       notify: Restart sshd
 
 - name: "5.1.8 | PATCH | Ensure sshd DisableForwarding is enabled"
@@ -220,39 +230,40 @@
     - rule_5.1.8
   block:
     - name: "5.1.8 | PATCH | Ensure sshd DisableForwarding is enabled"
-      ansible.builtin.replace:
-        path: "{{ ubtu22cis_sshd_config_file }}"
-        regexp: (?i)^(#?)\s*DisableForwarding (no|false)
-        replace: 'DisableForwarding yes'
-        validate: sshd -t -f %s
-
-    - name: "5.1.8 | PATCH | Ensure sshd DisableForwarding is enabled"
       ansible.builtin.lineinfile:
         path: "{{ ubtu22cis_sshd_config_file }}"
+        regexp: '(?i)^DisableForwarding\b'
         line: 'DisableForwarding yes'
         validate: sshd -t -f %s
+        insertbefore: '(?i)^\s*(Include|Match)\s'
+        firstmatch: true
+      notify: Restart sshd
 
     - name: "5.1.8 | PATCH | Ensure sshd DisableForwarding is enabled | ensure x11 disabled"
       ansible.builtin.replace:
         path: "{{ ubtu22cis_sshd_config_file }}"
-        regexp: (?i)^\s*X11Forwarding\s*(yes|no)
+        regexp: '(?i)^X11Forwarding\s+(yes|no)\b'
         replace: '# X11Forwarding no'
         validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.9 | PATCH | Ensure sshd GSSAPIAuthentication is disabled"
   when: ubtu22cis_rule_5_1_9
   tags:
     - level1-workstation
     - level2-server
+    - automated
     - patch
     - sshd
     - NIST800-53R5_CM-6
     - rule_5.1.9
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: (?i)^(#?)\s*GSSAPIAuthentication
+    regexp: '(?i)^GSSAPIAuthentication\b'
     line: GSSAPIAuthentication no
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.10 | PATCH | Ensure sshd HostbasedAuthentication is disabled"
@@ -267,9 +278,11 @@
     - rule_5.1.10
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: ^(#?)HostbasedAuthentication
+    regexp: '(?i)^HostbasedAuthentication\b'
     line: 'HostbasedAuthentication no'
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.11 | PATCH | Ensure sshd IgnoreRhosts is enabled"
@@ -288,9 +301,11 @@
     - rule_5.1.11
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: ^(#?)IgnoreRhosts
+    regexp: '(?i)^IgnoreRhosts\b'
     line: 'IgnoreRhosts yes'
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.12 | PATCH | Ensure sshd KexAlgorithms is configured"
@@ -306,9 +321,10 @@
     - rule_5.1.12
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: (?i)^(#?)\s*KexAlgorithms
+    regexp: '(?i)^KexAlgorithms\b'
     line: "KexAlgorithms {{ ubtu22cis_sshd_kex_algorithms | join(',') }}"
-    insertafter: '^# Ciphers and keying'
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
     validate: 'sshd -t -f %s'
   notify: Restart sshd
 
@@ -324,9 +340,11 @@
     - rule_5.1.13
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: ^(#?)LoginGraceTime
+    regexp: '(?i)^LoginGraceTime\b'
     line: "LoginGraceTime {{ ubtu22cis_sshd_logingracetime }}"
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.14 | PATCH | Ensure sshd LogLevel is configured"
@@ -343,9 +361,11 @@
     - rule_5.1.14
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: ^(#?)LogLevel
+    regexp: '(?i)^LogLevel\b'
     line: "LogLevel {{ ubtu22cis_sshd_loglevel }}"
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.15 | PATCH | Ensure sshd MACs are configured"
@@ -364,10 +384,11 @@
     - NIST800-53R5_IA-5
     - rule_5.1.15
   ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: (?i)^(#?)\s*MACs
+    path: "{{ ubtu22cis_sshd_config_file }}"
+    regexp: '(?i)^MACs\b'
     line: "MACs {{ ubtu22cis_sshd_macs | join(',') }}"
-    insertafter: '^# Ciphers and keying'
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
     validate: 'sshd -t -f %s'
   notify: Restart sshd
 
@@ -380,12 +401,14 @@
     - patch
     - sshd
     - NIST800-53R5_AU-3
-    - rule_5.1.13
+    - rule_5.1.16
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: '^(#)?MaxAuthTries \d'
+    regexp: '(?i)^MaxAuthTries\b'
     line: "MaxAuthTries {{ ubtu22cis_sshd_maxauthtries }}"
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.17 | PATCH | Ensure sshd MaxSessions is configured"
@@ -404,9 +427,11 @@
     - rule_5.1.17
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: ^(#?)MaxSessions
+    regexp: '(?i)^MaxSessions\b'
     line: "MaxSessions {{ ubtu22cis_sshd_maxsessions }}"
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.18 | PATCH | Ensure sshd MaxStartups is configured"
@@ -425,9 +450,11 @@
     - rule_5.1.18
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: (?i)MaxStartups
+    regexp: '(?i)^MaxStartups\b'
     line: "MaxStartups {{ ubtu22cis_sshd_maxstartups }}"
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.19 | PATCH | Ensure sshd PermitEmptyPasswords is disabled"
@@ -442,9 +469,11 @@
     - rule_5.1.19
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: ^(#?)PermitEmptyPasswords
+    regexp: '(?i)^PermitEmptyPasswords\b'
     line: 'PermitEmptyPasswords no'
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.20 | PATCH | Ensure sshd PermitRootLogin is disabled"
@@ -459,9 +488,11 @@
     - rule_5.1.20
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: ^(#?)PermitRootLogin
+    regexp: '(?i)^PermitRootLogin\b'
     line: 'PermitRootLogin no'
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.21 | PATCH | Ensure sshd PermitUserEnvironment is disabled"
@@ -480,9 +511,11 @@
     - rule_5.1.21
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: ^(#?)PermitUserEnvironment
+    regexp: '(?i)^PermitUserEnvironment\b'
     line: 'PermitUserEnvironment no'
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd
 
 - name: "5.1.22 | PATCH | Ensure sshd UsePAM is enabled"
@@ -501,7 +534,9 @@
     - rule_5.1.22
   ansible.builtin.lineinfile:
     path: "{{ ubtu22cis_sshd_config_file }}"
-    regexp: ^(#?)UsePAM
+    regexp: '(?i)^UsePAM\b'
     line: 'UsePAM yes'
     validate: sshd -t -f %s
+    insertbefore: '(?i)^\s*(Include|Match)\s'
+    firstmatch: true
   notify: Restart sshd

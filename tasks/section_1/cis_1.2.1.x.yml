@@ -5,6 +5,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - manual
     - audit
     - rule_1.2.1.1
     - gpg
@@ -37,6 +38,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - manual
     - audit
     - rule_1.2.1.2
     - apt

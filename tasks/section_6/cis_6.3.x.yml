@@ -7,6 +7,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_6.3.1
     - aide
@@ -27,6 +28,18 @@
       when: discovered_aide_pkg_added.skipped is not defined
       ansible.builtin.package_facts:
         manager: auto
+
+    - name: "6.3.1 | PATCH | Ensure AIDE is installed | Postfix pulled in by aide set to local-only"
+      when:
+        - discovered_aide_pkg_added is changed
+        - ubtu22cis_rule_2_1_21
+        - not ubtu22cis_is_mail_server
+        - "'postfix' in ansible_facts['packages']"
+      ansible.builtin.lineinfile:
+        path: /etc/postfix/main.cf
+        regexp: '^\s*inet_interfaces\s*='
+        line: "inet_interfaces = loopback-only"
+      notify: Restart postfix
 
     - name: "6.3.1 | AUDIT | Ensure AIDE is installed | Check file exists"
       ansible.builtin.stat:
@@ -68,6 +81,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_6.3.2
     - cron
@@ -75,7 +89,9 @@
     - NIST800-53R5_NA
   block:
     - name: "6.3.2 | PATCH | Ensure filesystem integrity is regularly checked | cron"
-      when: ubtu22cis_aide_scan == 'cron'
+      when:
+        - ubtu22cis_aide_scan == 'cron'
+        - not ansible_check_mode or 'cron' in ansible_facts['packages']
       ansible.builtin.cron:
         name: Run AIDE integrity check
         cron_file: "{{ ubtu22cis_aide_cron_file }}"
@@ -98,27 +114,27 @@
       loop:
         - etc/systemd/system/aidecheck.service
         - etc/systemd/system/aidecheck.timer
+      register: discovered_aide_timer_units
 
-    - name: "6.3.2 | PATCH | Ensure filesystem integrity is regularly checked | timer service"
-      when: ubtu22cis_aide_scan == 'timer'
+    - name: "6.3.2 | PATCH | Ensure filesystem integrity is regularly checked | Enable and start aidecheck timer"
+      when:
+        - ubtu22cis_aide_scan == 'timer'
+        - not (ansible_check_mode and discovered_aide_timer_units is changed)
       ansible.builtin.systemd:
-        name: "{{ item }}"
+        name: aidecheck.timer
         state: started
         enabled: true
         daemon_reload: true
-      loop:
-        - aidecheck.service
-        - aidecheck.timer
-      loop_control:
-        label: "{{ item }}"
 
 - name: "6.3.3 | PATCH | Ensure cryptographic mechanisms are used to protect the integrity of audit tools"
   when:
     - ubtu22cis_rule_6_3_3
     - ubtu22cis_config_aide
+    - not ansible_check_mode or 'aide' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - aide
     - file_integrity
     - patch
