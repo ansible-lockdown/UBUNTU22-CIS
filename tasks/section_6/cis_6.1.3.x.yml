@@ -5,37 +5,137 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - logfiles
     - rule_6.1.3.1
     - NIST800-53R5_AC-3
     - NIST800-53R5_MP-2
+  vars:
+    logfile_shell_users: "{{ ubtu22cis_passwd | selectattr('shell', 'in', discovered_logfile_valid_shells.stdout_lines | default([])) | map(attribute='id') | list }}"
   block:
-    - name: "6.1.3.1 | AUDIT | Ensure access to all logfiles has been configured | find files"
-      ansible.builtin.shell: find /var/log/ -type f -exec ls {} \;
+    - name: "6.1.3.1 | AUDIT | Ensure access to all logfiles has been configured | Read valid login shells"
+      ansible.builtin.command: awk '/^[[:space:]]*\// { print $1 }' /etc/shells
       changed_when: false
-      failed_when: discovered_logfiles.rc not in [0, 1]
+      failed_when: discovered_logfile_valid_shells.rc not in [ 0, 2 ]
+      check_mode: false
+      register: discovered_logfile_valid_shells
+
+    - name: "6.1.3.1 | AUDIT | Ensure access to all logfiles has been configured | Find log files not at the strictest baseline"
+      ansible.builtin.shell: |
+        set -o pipefail
+        find -L /var/log -type f \( -perm /0137 -o ! -user root -o ! -group root \) -exec stat -Lc '%n|%U|%G' {} + 2>/dev/null
+      args:
+        executable: /bin/bash
+      changed_when: false
+      failed_when: discovered_logfiles.rc not in [ 0, 1 ]
       check_mode: false
       register: discovered_logfiles
 
-    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions"
-      when:
-        - item != "/var/log/btmp"
-        - item != "/var/log/utmp"
-        - item != "/var/log/wtmp"
-        - item != "/var/log/lastlog"
-      ansible.builtin.file:
-        path: "{{ item }}"
-        mode: 'u-x,g-wx,o-rwx'
-      loop: "{{ discovered_logfiles.stdout_lines }}"
-      failed_when: discovered_logfile_perms.state not in '[ file, absent ]'
-      register: discovered_logfile_perms
+    - name: "6.1.3.1 | AUDIT | Ensure access to all logfiles has been configured | Classify log files"
+      ansible.builtin.set_fact:
+        discovered_logfile_details: >-
+          {%- set ns = namespace(files=[]) -%}
+          {%- for f in discovered_logfiles.stdout_lines if f is search('[|].*[|]') -%}
+          {%- set p = f.rsplit('|', 2) -%}
+          {%- set b = p[0] | basename -%}
+          {%- if (p[0] | dirname) is search('/apt$') -%}{%- set c = 'apt' -%}
+          {%- elif b is match('(lastlog|lastlog[.].*|wtmp|wtmp[.].*|wtmp-.*|btmp|btmp[.].*|btmp-.*|README)$') -%}{%- set c = 'utmp' -%}
+          {%- elif b is match('(cloud-init[.]log|localmessages|waagent[.]log)') -%}{%- set c = 'cloud' -%}
+          {%- elif b is match('(secure|secure.*[.].*|secure-.*|auth[.]log|syslog|messages)$') -%}{%- set c = 'secure' -%}
+          {%- elif b is match('(SSSD|sssd)$') -%}{%- set c = 'sssd' -%}
+          {%- elif b is match('(gdm|gdm3)$') -%}{%- set c = 'gdm' -%}
+          {%- elif b is search('[.]journal~?$') -%}{%- set c = 'journal' -%}
+          {%- else -%}{%- set c = 'other' -%}
+          {%- endif -%}
+          {%- set ns.files = ns.files + [{'path': p[0], 'kind': c, 'user': p[1], 'group': p[2]}] -%}
+          {%- endfor -%}
+          {{ ns.files }}
 
-    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions on login records and sssd logs"
-      when: item in ["/var/log/btmp", "/var/log/utmp", "/var/log/wtmp", "/var/log/lastlog"] or ('sssd' in item or 'SSSD' in item)
+    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions apt min 644"
+      when: item.kind == 'apt'
       ansible.builtin.file:
-        path: "{{ item }}"
+        path: "{{ item.path }}"
+        mode: 'u-x,go-wx'
+        owner: "{{ 'root' if item.user != 'root' else omit }}"
+        group: "{{ 'root' if item.group not in ['root', 'adm'] else omit }}"
+      failed_when: discovered_logfile_apt_list.state | default('failed') not in ['file', 'hard', 'link', 'absent']
+      register: discovered_logfile_apt_list
+      loop: "{{ discovered_logfile_details | default([]) }}"
+
+    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions lastlog/wtmp/btmp/README min 664"
+      when: item.kind == 'utmp'
+      ansible.builtin.file:
+        path: "{{ item.path }}"
         mode: 'ug-x,o-wx'
-      loop: "{{ discovered_logfiles.stdout_lines }}"
-      failed_when: discovered_system_logfile_perms.state not in '[ file, absent ]'
-      register: discovered_system_logfile_perms
+        owner: "{{ 'root' if item.user != 'root' else omit }}"
+        group: "{{ 'root' if item.group not in ['root', 'utmp'] else omit }}"
+      failed_when: discovered_logfile_tmp_list.state | default('failed') not in ['file', 'hard', 'link', 'absent']
+      register: discovered_logfile_tmp_list
+      loop: "{{ discovered_logfile_details | default([]) }}"
+
+    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions cloud-init/localmessages/waagent min 644"
+      when: item.kind == 'cloud'
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        mode: 'u-x,go-wx'
+        owner: "{{ 'root' if item.user not in ['root', 'syslog'] else omit }}"
+        group: "{{ 'root' if item.group not in ['root', 'adm'] else omit }}"
+      failed_when: discovered_logfile_cloud_list.state | default('failed') not in ['file', 'hard', 'link', 'absent']
+      register: discovered_logfile_cloud_list
+      loop: "{{ discovered_logfile_details | default([]) }}"
+
+    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions secure/auth.log/syslog/messages min 640"
+      when: item.kind == 'secure'
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        mode: 'u-x,g-wx,o-rwx'
+        owner: "{{ 'root' if item.user not in ['root', 'syslog'] else omit }}"
+        group: "{{ 'root' if item.group not in ['root', 'adm'] else omit }}"
+      failed_when: discovered_logfile_auth_list.state | default('failed') not in ['file', 'hard', 'link', 'absent']
+      register: discovered_logfile_auth_list
+      loop: "{{ discovered_logfile_details | default([]) }}"
+
+    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions SSSD/sssd min 660"
+      when: item.kind == 'sssd'
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        mode: 'ug-x,o-rwx'
+        owner: "{{ 'root' if item.user not in ['root', 'SSSD'] else omit }}"
+        group: "{{ 'root' if item.group not in ['root', 'SSSD'] else omit }}"
+      failed_when: discovered_logfile_sssd_list.state | default('failed') not in ['file', 'hard', 'link', 'absent']
+      register: discovered_logfile_sssd_list
+      loop: "{{ discovered_logfile_details | default([]) }}"
+
+    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions gdm/gdm3 min 660"
+      when: item.kind == 'gdm'
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        mode: 'ug-x,o-rwx'
+        owner: "{{ 'root' if item.user != 'root' else omit }}"
+        group: "{{ 'root' if item.group not in ['root', 'gdm', 'gdm3'] else omit }}"
+      failed_when: discovered_logfile_gdm_list.state | default('failed') not in ['file', 'hard', 'link', 'absent']
+      register: discovered_logfile_gdm_list
+      loop: "{{ discovered_logfile_details | default([]) }}"
+
+    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions journal min 640"
+      when: item.kind == 'journal'
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        mode: 'u-x,g-wx,o-rwx'
+        owner: "{{ 'root' if item.user != 'root' else omit }}"
+        group: "{{ 'root' if item.group not in ['root', 'systemd-journal'] else omit }}"
+      failed_when: discovered_logfile_journal_list.state | default('failed') not in ['file', 'hard', 'link', 'absent']
+      register: discovered_logfile_journal_list
+      loop: "{{ discovered_logfile_details | default([]) }}"
+
+    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions else all 640"
+      when: item.kind == 'other'
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        mode: 'u-x,g-wx,o-rwx'
+        owner: "{{ 'root' if item.user not in ['root', 'syslog'] and item.user in logfile_shell_users else omit }}"
+        group: "{{ 'root' if item.user != 'root' and item.user in logfile_shell_users and item.group not in ['root', 'adm'] else omit }}"
+      failed_when: discovered_logfile_else_list.state | default('failed') not in ['file', 'hard', 'link', 'absent']
+      register: discovered_logfile_else_list
+      loop: "{{ discovered_logfile_details | default([]) }}"

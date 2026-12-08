@@ -1,10 +1,13 @@
 ---
 
 - name: "6.2.2.1 | PATCH | Ensure audit log storage size is configured"
-  when: ubtu22cis_rule_6_2_2_1
+  when:
+    - ubtu22cis_rule_6_2_2_1
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.2.1
     - auditd
@@ -17,10 +20,13 @@
   notify: Restart auditd
 
 - name: "6.2.2.2 | PATCH | Ensure audit logs are not automatically deleted"
-  when: ubtu22cis_rule_6_2_2_2
+  when:
+    - ubtu22cis_rule_6_2_2_2
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.2.2
     - auditd
@@ -32,10 +38,13 @@
   notify: Restart auditd
 
 - name: "6.2.2.3 | PATCH | Ensure system is disabled when audit logs are full"
-  when: ubtu22cis_rule_6_2_2_3
+  when:
+    - ubtu22cis_rule_6_2_2_3
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.2.3
     - auditd
@@ -51,14 +60,15 @@
     - { regexp: '^disk_full_action', line: "disk_full_action = {{ ubtu22cis_auditd_disk_full_action }}" }
     - { regexp: '^disk_error_action', line: "disk_error_action = {{ ubtu22cis_auditd_disk_error_action }}" }
   notify: Restart auditd
-  loop_control:
-    label: "{{ item }}"
 
 - name: "6.2.2.4 | PATCH | Ensure system warns when audit logs are low on space"
-  when: ubtu22cis_rule_6_2_2_4
+  when:
+    - ubtu22cis_rule_6_2_2_4
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.2.4
@@ -74,5 +84,3 @@
     - { regexp: '^admin_space_left_action', line: 'admin_space_left_action = {{ ubtu22cis_auditd_admin_space_left_action }}' }
     - { regexp: '^space_left_action', line: 'space_left_action = {{ ubtu22cis_auditd_space_left_action }}' }
   notify: Restart auditd
-  loop_control:
-    label: "{{ item }}"

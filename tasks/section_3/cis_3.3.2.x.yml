@@ -8,6 +8,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - sysctl
     - ipv6
     - patch
@@ -32,6 +33,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - sysctl
     - ipv6
     - patch
@@ -56,6 +58,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - sysctl
     - ipv6
@@ -80,6 +83,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - sysctl
     - ipv6
@@ -103,6 +107,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - sysctl
     - ipv6
     - patch
@@ -126,6 +131,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - sysctl
     - ipv6
     - patch
@@ -149,6 +155,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - sysctl
     - ipv6
     - patch
@@ -172,6 +179,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - sysctl
     - ipv6
     - patch

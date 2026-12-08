@@ -5,6 +5,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - audit
     - rule_7.2.1
     - user_accounts
@@ -13,7 +14,7 @@
     warn_control_id: "7.2.1"
   block:
     - name: "7.2.1 | AUDIT | Ensure accounts in /etc/passwd use shadowed passwords | Get users not using shadowed passwords"
-      ansible.builtin.shell: awk -F':' '($2 != "x" ) { print $1}' /etc/passwd
+      ansible.builtin.command: awk -F':' '($2 != "x" ) { print $1}' /etc/passwd
       changed_when: false
       failed_when: discovered_nonshadowed_users.rc not in [0, 1]
       check_mode: false
@@ -36,6 +37,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_7.2.2
     - user
@@ -45,7 +47,7 @@
   no_log: true
   block:
     - name: "7.2.2 | AUDIT | Ensure /etc/shadow password fields are not empty | Find users with no password"
-      ansible.builtin.shell: awk -F":" '($2 == "" ) { print $1 }' /etc/shadow
+      ansible.builtin.command: awk -F":" '($2 == "" ) { print $1 }' /etc/shadow
       changed_when: false
       check_mode: false
       register: discovered_empty_password_acct
@@ -55,16 +57,15 @@
       ansible.builtin.user:
         name: "{{ item }}"
         password_lock: true
-      loop:
-        - "{{ discovered_empty_password_acct.stdout_lines }}"
-      loop_control:
-        label: "{{ item }}"
+        create_home: false
+      loop: "{{ discovered_empty_password_acct.stdout_lines }}"
 
 - name: "7.2.3 | AUDIT | Ensure all groups in /etc/passwd exist in /etc/group"
   when: ubtu22cis_rule_7_2_3
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - audit
     - rule_7.2.3
     - groups
@@ -77,13 +78,9 @@
     warn_control_id: "7.2.3"
   block:
     - name: "7.2.3 | AUDIT | Ensure all groups in /etc/passwd exist in /etc/group | Check /etc/passwd entries"
-      ansible.builtin.shell: |
-        set -o pipefail
-        pwck -r | grep 'no group' | awk '{ gsub("[:\47]",""); print $2}'
-      args:
-        executable: /bin/bash
+      ansible.builtin.command: awk -F':' 'NR == FNR { l_gid[$3]; next } !($4 in l_gid) { print $1 }' /etc/group /etc/passwd
       changed_when: false
-      failed_when: false
+      failed_when: discovered_passwd_gid_check.rc != 0
       check_mode: false
       register: discovered_passwd_gid_check
 
@@ -102,6 +99,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_7.2.4
     - user
@@ -130,6 +128,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - audit
     - rule_7.2.5
     - user
@@ -142,13 +141,9 @@
     warn_control_id: "7.2.5"
   block:
     - name: "7.2.5 | AUDIT | Ensure no duplicate UIDs exist | Check for duplicate UIDs"
-      ansible.builtin.shell: |
-        set -o pipefail
-        pwck -r | awk -F: '{if ($3 in uid) print $1 ; else uid[$3]}' /etc/passwd
-      args:
-        executable: /bin/bash
+      ansible.builtin.command: awk -F':' '{if ($3 in uid) print $1 ; else uid[$3]}' /etc/passwd
       changed_when: false
-      failed_when: false
+      failed_when: discovered_user_uid_check.rc != 0
       check_mode: false
       register: discovered_user_uid_check
 
@@ -167,6 +162,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - audit
     - rule_7.2.6
     - groups
@@ -179,13 +175,9 @@
     warn_control_id: "7.2.6"
   block:
     - name: "7.2.6 | AUDIT | Ensure no duplicate GIDs exist | Check for duplicate GIDs"
-      ansible.builtin.shell: |
-        set -o pipefail
-        pwck -r | awk -F: '{if ($3 in users) print $1 ; else users[$3]}' /etc/group
-      args:
-        executable: /bin/bash
+      ansible.builtin.command: awk -F':' '{if ($3 in users) print $1 ; else users[$3]}' /etc/group
       changed_when: false
-      failed_when: false
+      failed_when: discovered_user_gid_check.rc != 0
       check_mode: false
       register: discovered_user_gid_check
 
@@ -204,6 +196,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - audit
     - rule_7.2.7
     - user
@@ -216,13 +209,9 @@
     warn_control_id: "7.2.7"
   block:
     - name: "7.2.7 | AUDIT | Ensure no duplicate user names exist | Check for duplicate User Names"
-      ansible.builtin.shell: |
-        set -o pipefail
-        pwck -r | awk -F: '{if ($1 in users) print $1 ; else users[$1]}' /etc/passwd
-      args:
-        executable: /bin/bash
+      ansible.builtin.command: awk -F':' '{if ($1 in users) print $1 ; else users[$1]}' /etc/passwd
       changed_when: false
-      failed_when: false
+      failed_when: discovered_dup_username.rc != 0
       check_mode: false
       register: discovered_dup_username
 
@@ -241,6 +230,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - audit
     - rule_7.2.8
     - groups
@@ -255,18 +245,18 @@
     - name: "7.2.8 | AUDIT | Ensure no duplicate group names exist | Check for duplicate group names"
       ansible.builtin.shell: |
         set -o pipefail
-        getent passwd | cut -d: -f1 | sort -n | uniq -d
+        cut -d: -f1 /etc/group | sort | uniq -d
       args:
         executable: /bin/bash
       changed_when: false
-      failed_when: false
+      failed_when: discovered_dup_group.rc != 0
       check_mode: false
       register: discovered_dup_group
 
     - name: "7.2.8 | AUDIT | Ensure no duplicate group names exist | Print warning about users with duplicate group names"
       when: discovered_dup_group.stdout | length > 0
       ansible.builtin.debug:
-        msg: "Warning!! The following group names are duplicates: {{ discovered_group_group_check.stdout_lines }}"
+        msg: "Warning!! The following group names are duplicates: {{ discovered_dup_group.stdout_lines }}"
 
     - name: "7.2.8 | AUDIT | Ensure no duplicate group names exist | Set warning count"
       when: discovered_dup_group.stdout | length > 0
@@ -278,12 +268,14 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - users
     - rule_7.2.9
     - NIST800-53R5_NA
   block:
     - name: "7.2.9 | PATCH | Ensure local interactive user home directories are configured | Create dir if absent"
+      when: item.id in prelim_interactive_usernames.stdout_lines
       ansible.builtin.file:
         path: "{{ item.dir }}"
         state: directory
@@ -291,37 +283,48 @@
         group: "{{ item.gid }}"
         mode: 'g-w,o-rwx'
       loop: "{{ ubtu22cis_passwd | selectattr('uid', '>=', min_int_uid | int) | selectattr('uid', '<=', max_int_uid | int) | list }}"
-      loop_control:
-        label: "{{ item.id }}"
+
+    - name: "7.2.9 | AUDIT | Ensure local interactive user home directories are configured | Find existing home directories"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: true
+      loop: "{{ prelim_interactive_users_home.stdout_lines }}"
+      register: discovered_interactive_homes
 
     # set default ACLs so the homedir has an effective umask of 0027
     - name: "7.2.9 | PATCH | Ensure local interactive user home directories are configured | Set group ACL"
-      when: not system_is_container
+      when:
+        - not system_is_container
+        - not ansible_check_mode or 'acl' in ansible_facts['packages']
       ansible.posix.acl:
         path: "{{ item }}"
         default: true
         etype: group
         permissions: rx
         state: present
-      loop: "{{ prelim_interactive_users_home.stdout_lines }}"
+      loop: "{{ discovered_interactive_homes.results | selectattr('stat.isdir', 'defined') | selectattr('stat.isdir') | map(attribute='item') | list }}"
 
     - name: "7.2.9 | PATCH | Ensure local interactive user home directories are configured | Set other ACL"
-      when: not system_is_container
+      when:
+        - not system_is_container
+        - not ansible_check_mode or 'acl' in ansible_facts['packages']
       ansible.posix.acl:
         path: "{{ item }}"
         default: true
         etype: other
         permissions: 0
         state: present
-      loop: "{{ prelim_interactive_users_home.stdout_lines }}"
+      loop: "{{ discovered_interactive_homes.results | selectattr('stat.isdir', 'defined') | selectattr('stat.isdir') | map(attribute='item') | list }}"
 
 - name: "7.2.10 | PATCH | Ensure local interactive user dot files access is configured"
   when:
     - ubtu22cis_rule_7_2_10
     - ubtu22cis_disruption_high
+    - prelim_interactive_users_home.stdout_lines | length > 0
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_7.2.10
     - user
@@ -334,35 +337,52 @@
     warn_control_id: "7.2.10"
   block:
     - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured | Check for files"
-      ansible.builtin.shell: find /home/ -name "\.*" -perm /g+w,o+w
+      ansible.builtin.shell: |
+        set -o pipefail
+        l_valid_shells="^($(awk -F/ '$NF != "nologin" {print}' /etc/shells | sed -rn '/^\//{s,/,\\/,g;p}' | paste -s -d '|' -))$"
+        awk -v pat="$l_valid_shells" -F: '$NF ~ pat {print $1 " " $(NF-1)}' /etc/passwd | while read -r l_user l_home; do
+          [ -d "$l_home" ] || continue
+          l_group="$(id -gn "$l_user")"
+          { find "$l_home" -xdev -type f -name '.*' -printf '%m %u %g %p\n' 2>/dev/null || true; } | while read -r l_mode l_own l_grp l_file; do
+            case "${l_file##*/}" in
+              .forward|.rhost|.rhosts) echo "remove $l_user $l_group $l_file"; continue ;;
+              .netrc|.bash_history) l_mask=0177 ;;
+              *) l_mask=0133 ;;
+            esac
+            if [ $(( 0$l_mode & l_mask )) -gt 0 ] || [ "$l_own" != "$l_user" ] || [ "$l_grp" != "$l_group" ]; then
+              echo "$l_mask $l_user $l_group $l_file"
+            fi
+          done
+        done
+      args:
+        executable: /bin/bash
       changed_when: false
-      failed_when: discovered_homedir_dot_files.rc not in [ 0, 1 ]
       check_mode: false
       register: discovered_homedir_dot_files
 
     - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured | Warning on files found"
-      when:
-        - discovered_homedir_dot_files.stdout | length > 0
-        - not ubtu22cis_dotperm_ansiblemanaged
+      when: >-
+        (discovered_homedir_dot_files.stdout_lines | select('match', 'remove ') | list | length > 0) or
+        (discovered_homedir_dot_files.stdout | length > 0 and not ubtu22cis_dotperm_ansiblemanaged)
       ansible.builtin.debug:
         msg:
-          - "Warning!! We have discovered group or world-writable dot files on your system and this host is configured for manual intervention. Please investigate
-            these files further."
+          - "Warning!! Dot files need attention. .forward, .rhost and .rhosts files must be removed by hand; the others need mode, owner or group set when ubtu22cis_dotperm_ansiblemanaged is false."
+          - "{{ discovered_homedir_dot_files.stdout_lines | map('split', ' ', 3) | map('last') | list }}"
 
     - name: "7.2.10 | PATCH | Ensure local interactive user dot files access is configured | Set warning count"
-      when:
-        - discovered_homedir_dot_files.stdout | length > 0
-        - not ubtu22cis_dotperm_ansiblemanaged
+      when: >-
+        (discovered_homedir_dot_files.stdout_lines | select('match', 'remove ') | list | length > 0) or
+        (discovered_homedir_dot_files.stdout | length > 0 and not ubtu22cis_dotperm_ansiblemanaged)
       ansible.builtin.import_tasks:
         file: warning_facts.yml
 
     - name: "7.2.10 | PATCH | Ensure local interactive user dot files access is configured | Changes files if configured"
       when:
-        - discovered_homedir_dot_files.stdout | length > 0
         - ubtu22cis_dotperm_ansiblemanaged
+        - not item is match('remove ')
       ansible.builtin.file:
-        path: "{{ item }}"
-        mode: 'go-w'
-      with_items: "{{ discovered_homedir_dot_files.stdout_lines }}"
-      loop_control:
-        label: "{{ item }}"
+        path: "{{ item.split(' ', 3)[3] }}"
+        owner: "{{ item.split(' ', 3)[1] }}"
+        group: "{{ item.split(' ', 3)[2] }}"
+        mode: "{{ (item.split(' ', 3)[0] == '0177') | ternary('u-x,go-rwx', 'u-x,go-wx') }}"
+      loop: "{{ discovered_homedir_dot_files.stdout_lines }}"

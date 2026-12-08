@@ -25,7 +25,9 @@
     file: cis_5.3.3.1.x.yml
 
 - name: "SECTION | 5.3.3.2.x | Configure pam_pwquality module"
-  when: not system_is_container
+  when:
+    - not system_is_container
+    - not ansible_check_mode or 'libpam-pwquality' in ansible_facts['packages']
   ansible.builtin.import_tasks:
     file: cis_5.3.3.2.x.yml
 
@@ -38,6 +40,9 @@
   when: not system_is_container
   ansible.builtin.import_tasks:
     file: cis_5.3.3.4.x.yml
+
+- name: "SECTION | 5.3.x | Apply pam-auth-update profile changes"
+  ansible.builtin.meta: flush_handlers
 
 - name: "SECTION | 5.4.1.x | Configure shadow password suite parameters"
   when: not system_is_container

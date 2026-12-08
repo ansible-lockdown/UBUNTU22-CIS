@@ -1,12 +1,13 @@
 ---
 
-- name: "1.1.2.2.1 | PATCH | Ensure /dev/shm is tmpfs or a separate partition"
+- name: "1.1.2.2.1 | AUDIT | Ensure /dev/shm is tmpfs or a separate partition"
   when:
     - ubtu22cis_rule_1_1_2_2_1
     - required_mount not in mount_names
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - audit
     - mounts
     - rule_1.1.2.2.1
@@ -39,6 +40,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - mounts
     - rule_1.1.2.2.2
@@ -62,6 +64,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - mounts
     - rule_1.1.2.2.3
@@ -82,6 +85,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - mounts
     - rule_1.1.2.2.4

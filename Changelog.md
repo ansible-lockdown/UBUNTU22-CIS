@@ -2,6 +2,130 @@
 
 ## CIS Benchmark 3.0.0
 
+## December 2026 - QA fixes
+
+- audit binary: syver 0.20.0
+- audit: pre-audit run skipped in check mode, workstation flag passed to run_audit.sh
+- audit_system_type default Server
+- audit bridge: sshd_config_file, sshd_limited, gui, squashfs_required and min_int_uid
+- audit bridge: allowusers passed as set, connecting user not prepended
+- audit default now benchmark_v3.0.0 - old name willnot work
+- ci: PR pipelines triggered by pull_request, not pull_request_target; fork and Dependabot PRs skipped
+- ci: first-interaction welcome job removed
+- ci: PR pipelines merged into lockdown_workflow.yml
+- ci: each run publishes its result as a pipeline badge
+- ci: test instance destroyed unless debug is enabled
+- ci: Dependabot update target set to the 3.0.0 benchmark line
+- ci: actions/checkout 7.0.1, aws-actions/configure-aws-credentials 6.3.2
+- ci: actions.lock added
+- README rendered from the canonical template
+- README: pipeline badges read the published results
+- automated/manual classification tags on every control
+- loop_control labels removed
+- shell tasks: pipefail and bash, or command
+- check mode: package gates on auditd, aide, cron, time sync, pwquality, rsyslog, sudo, systemd-journal-remote and ufw
+- route flush handlers: sysctl -w, no write to sysctl.conf
+- Audit_immutable_fact: changed_when true, gate on kernel immutable state
+- auditd immutable check: auditctl -s enabled 2
+- Restart auditd: container and check mode gates, runs for auditd.conf changes
+- 98_auditd_exception: never rules match the listed auid
+- 99_auditd.rules: auid>=UID_MIN, auid!=unset
+- Grub update handler failure no longer hidden
+- mount handlers: fstab source, options, dump and passno kept
+- connecting user and grub user shadow lookup: exact name match, locked account asserted
+- interactive user discovery: exact name exclusions, /usr/bin/false and /usr/sbin/false excluded
+- UID 0 discovery: prints names, no exit count
+- UID_MIN discovery: gate fixed, runs before the audit
+- unused interactive UID and pam file discovery removed
+- parse_etc_password: single set_fact, no loop
+- handlers flushed after the 5.3.x pam-configs changes
+- 1.1.1.x: module unload tolerates in-use and builtin modules, in-use flags reboot
+- 1.1.1.x: install lines use /bin/false
+- 1.1.1.7: snap/squashfs discovery gated on its own rule
+- 1.1.1.10: fs_with_cves.sh exits 99 on findings, not run in check mode before it is copied
+- 1.1.2.x.1: partition checks named AUDIT
+- 1.1.2.1.1-4: tmp.mount drop-in options from ubtu22cis_tmp_partition_mount_options
+- 1.1.2.1.2-4: options applied to tmpfs /tmp in fstab
+- 1.3.1.2: only apparmor=0 removed, grub.d files included
+- 1.3.1.3-4: aa-enforce/aa-complain shell layout
+- 1.4.1: grub user file mode 0700, hash hidden from logs
+- 1.5.4: hard core values above 0 commented out
+- 1.5.6: rule tag corrected
+- 1.5.6: apport defaults written only while apport is installed
+- 1.6.1: pam_motd lines commented once, no repeated comment markers
+- 1.6.4: skipped when /etc/motd absent
+- 1.7.1: gdm3 purged
+- 1.7.2-1.7.3: gdm dconf profile and database
+- 1.7.4: user dconf profile
+- 1.7.4, 1.7.5: lock-enabled set and locked
+- 1.7.7, 1.7.9: lock file names per benchmark
+- 1.7.10: Enable=true commented in xdmcp block only
+- 1.7.11: WaylandEnable=false in gdm3 custom.conf daemon section
+- 2.1.2: avahi-daemon package removed
+- 2.1.6, 2.1.15: automated tag typo
+- 2.1.15: snmp tag
+- 2.1.18: nginx-plus removed
+- 2.1.20: xserver-common removed, skipped on desktops
+- 2.1.21: exim4 loop fixed, postfix regexp anchored
+- 3.1.1: grub cmdline check anchored
+- 3.1.1: sysctl method set through the post sysctl update
+- 3.1.2: wireless driver modules in use discovered from sysfs
+- 3.1.2: wireless driver search recursive
+- 3.1.2: wireless modules set install /bin/false and blacklisted, loaded module flags a reboot
+- 3.2.1-3.2.4: modules set install /bin/false
+- 3.2.1-3.2.4: modules unloaded, in use flags a reboot
+- 4.1.2: ufw service unmasked before start
+- 5.1.x: sshd settings anchored to unindented keywords and inserted above Include/Match
+- 5.1.6, 5.1.15: Ciphers and MACs use ubtu22cis_sshd_config_file
+- 5.1.8: DisableForwarding single lineinfile with handler notify
+- 5.1.16: rule tag corrected
+- 5.2.2: !use_pty removed from sudoers files
+- 5.2.4: NOPASSWD regexp character class replaced by lookahead
+- 5.2.4: ubtu22cis_sudoers_exclude_nopasswd_list users keep NOPASSWD, connecting-user password check skipped for them
+- 5.2.6: timestamp_timeout discovery anchored to Defaults, -1 and spaced values replaced
+- 5.3.1.x: latest pam packages installed without version gate
+- 5.3.3.1.x: faillock option removal regexps fixed, pam-auth-update notified
+- 5.3.3.1.3: root_unlock_time under 60 commented out in faillock.conf
+- 5.3.3.3.x: pwhistory options set in the pam-configs profile
+- 5.3.3.3.x, 5.3.3.4.3-4: profile discovery runs whichever rule tag is selected
+- 5.3.3.4.x: pam_unix nullok, remember, hash and use_authtok edits target the profile lines
+- 5.4.1.x: connecting-user match by exact name
+- 5.4.1.5: inactive lock applied when ubtu22cis_uses_root is true
+- 5.4.2.1, 5.4.2.2: audit and warn only, no account locked or regrouped
+- 5.4.2.3: tagged audit, awk anchored
+- 5.4.2.5: root PATH check no longer compares the item to root
+- 5.4.2.6: root umask tightened in /root/.profile and /root/.bashrc
+- 5.4.2.7: system accounts selected by UID
+- 5.4.2.8: interactive list matched by exact name, accounts set to nologin locked same run
+- 5.4.3.1: nologin lines commented out in /etc/shells
+- 5.4.3.3: umask regexp anchored
+- 5.4.3.3: only umask values less restrictive than 027 changed, in profile, bash.bashrc, login.defs and profile.d
+- 5.4.3.3: 50-umask.sh leaves a stricter umask in place
+- 6.1.1.1.2: audit-only, checks /etc/tmpfiles.d override
+- 6.1.1.1.3: journald rotation defaults valid values
+- 6.1.1.1.4: journald path only, zz drop-in
+- 6.1.2.2: rsyslog started
+- 6.1.2.3: zz drop-in, journald restarted
+- 6.1.2.5: rsyslog config file discovery
+- 6.1.3.1: find -L, benchmark file classes
+- 6.2.1.3: audit=1 in GRUB_CMDLINE_LINUX only
+- 6.2.1.4: audit_backlog_limit in GRUB_CMDLINE_LINUX only
+- 6.2.1.3, 6.2.1.4: GRUB_CMDLINE_LINUX with a trailing comment matched
+- 6.2.3.21: audit-only, check mode false
+- 6.2.4.1, 6.2.4.3: hidden audit log files
+- 6.3.1: postfix pulled in by aide set to loopback-only
+- 6.3.2: timer started, service not run every converge
+- 6.3.2: aidecheck timer OnCalendar order, timers.target
+- 7.1.x: file state checks are list tests, hard links accepted
+- 7.1.11: benchmark mount filter and exclusions, no touch
+- 7.1.12: unowned file find runs
+- 7.2.2: empty-password accounts locked
+- 7.2.3: group check without pwck
+- 7.2.5-7.2.7: pwck pipe removed
+- 7.2.8: checks group names
+- 7.2.9: ACLs on existing homes only
+- 7.2.10: dot file mode, owner and group per benchmark; .forward and .rhosts warned
+
 ## October 2026 - QA fixes
 
 - 2.1.10 and 5.1.7 notify moved off the block (addresses https://github.com/ansible-lockdown/UBUNTU22-CIS/pull/346) - Thank you @Lacedaemon

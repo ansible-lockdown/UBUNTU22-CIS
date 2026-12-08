@@ -13,16 +13,21 @@
     file: cis_2.3.1.x.yml
 
 - name: "SECTION | 2.3.2.x | Configure systemd-timesyncd"
-  when: ubtu22cis_time_sync_tool == "systemd-timesyncd"
+  when:
+    - ubtu22cis_time_sync_tool == "systemd-timesyncd"
+    - not ansible_check_mode or ubtu22cis_time_sync_tool in ansible_facts['packages']
   ansible.builtin.import_tasks:
     file: cis_2.3.2.x.yml
 
 - name: "SECTION | 2.3.3.x | Configure Chrony"
-  when: ubtu22cis_time_sync_tool == "chrony"
+  when:
+    - ubtu22cis_time_sync_tool == "chrony"
+    - not ansible_check_mode or ubtu22cis_time_sync_tool in ansible_facts['packages']
   ansible.builtin.import_tasks:
     file: cis_2.3.3.x.yml
 
 - name: "SECTION | 2.4.1.x | Configure Cron"
+  when: not ansible_check_mode or 'cron' in ansible_facts['packages']
   ansible.builtin.import_tasks:
     file: cis_2.4.1.x.yml
 

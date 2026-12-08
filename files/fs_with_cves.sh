@@ -37,4 +37,7 @@
    "- There are \"${#a_output2[@]}\" kernel modules currently loaded:" "${a_output2[@]}"
    [ "${#a_output3[@]}" -gt 0 ] && printf '%s\n' "" \
    "- There are \"${#a_output3[@]}\" Kernel modules currently loadable:" "${a_output3[@]}"
+   if [ "${#a_output2[@]}" -gt 0 ] || [ "${#a_output3[@]}" -gt 0 ]; then
+      exit 99
+   fi
 }

@@ -5,6 +5,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_1.5.1
     - aslr
@@ -23,6 +24,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_1.5.2
     - ptrace
@@ -41,6 +43,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_1.5.3
     - coredump
@@ -59,24 +62,41 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_1.5.4
     - coredump
     - NIST800-53R5_CM-6
-  ansible.builtin.lineinfile:
-    path: /etc/security/limits.d/60-limits.conf
-    regexp: '^\* hard core'
-    line: '* hard core 0'
-    create: true
-    owner: root
-    group: root
-    mode: 'go-wx'
+  block:
+    - name: "1.5.4 | AUDIT | Ensure core file size is configured | Find limits.d files"
+      ansible.builtin.find:
+        paths: /etc/security/limits.d
+        patterns: '*'
+      register: discovered_limits_d_files
+
+    - name: "1.5.4 | PATCH | Ensure core file size is configured | Comment out hard core values above 0"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*[^#\s][^\n]*[ \t]+hard[ \t]+core[ \t]+([1-9][0-9]*|unlimited|infinity)\b.*)$'
+        replace: '# \1'
+      loop: "{{ ['/etc/security/limits.conf'] + (discovered_limits_d_files.files | map(attribute='path') | list) }}"
+
+    - name: "1.5.4 | PATCH | Ensure core file size is configured | Set hard core 0"
+      ansible.builtin.lineinfile:
+        path: /etc/security/limits.d/60-limits.conf
+        regexp: '^\* hard core'
+        line: '* hard core 0'
+        create: true
+        owner: root
+        group: root
+        mode: 'go-wx'
 
 - name: "1.5.5 | PATCH | Ensure prelink is not installed"
   when: ubtu22cis_rule_1_5_5
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_1.5.5
     - prelink
@@ -102,12 +122,14 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
-    - rule_1.5.5
+    - rule_1.5.6
     - apport
     - NIST800-53R5_NA
   block:
     - name: "1.5.6 | PATCH | Ensure Automatic Error Reporting is configured | disable"
+      when: "'apport' in ansible_facts['packages']"
       ansible.builtin.lineinfile:
         path: /etc/default/apport
         regexp: ^enabled

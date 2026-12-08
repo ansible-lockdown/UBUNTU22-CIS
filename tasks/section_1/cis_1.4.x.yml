@@ -7,18 +7,20 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_1.4.1
     - grub
     - NIST800-53R5_AC-3
   block:
-    - name: "1.4.1 | PATCH | Ensure bootloader password is set"
+    - name: "1.4.1 | PATCH | Ensure bootloader password is set | Set grub user"
       ansible.builtin.template:
         src: etc/grub.d/00_user.j2
         dest: "{{ ubtu22cis_grub_user_file }}"
         owner: root
         group: root
-        mode: 'go-w,a+rx'
+        mode: 'u+rx,go-rwx'
+      no_log: true
       notify: Grub update
 
     - name: "1.4.1 | PATCH | Ensure bootloader password is set | allow unrestricted boot"
@@ -35,6 +37,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_1.4.2
     - grub

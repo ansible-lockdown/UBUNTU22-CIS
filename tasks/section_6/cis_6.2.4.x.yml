@@ -7,6 +7,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.4.1
@@ -16,6 +17,7 @@
       ansible.builtin.find:
         path: "{{ prelim_auditd_logfile.stdout | default('/var/log/audit/audit.log', true) | dirname }}"
         file_type: file
+        hidden: true
       register: discovered_auditd_logfiles
 
     - name: "6.2.4.1 | PATCH | Ensure audit log files mode is configured | set mode"
@@ -23,8 +25,6 @@
         path: "{{ item.path }}"
         mode: 'u-x,g-wx,o-rwx'
       loop: "{{ discovered_auditd_logfiles.files }}"
-      loop_control:
-        label: "{{ item.path }}"
 
 - name: "6.2.4.2 | PATCH | Ensure audit log files owner is configured"
   when:
@@ -33,6 +33,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.4.2
@@ -49,6 +50,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.4.3
@@ -58,6 +60,7 @@
       ansible.builtin.find:
         path: "{{ prelim_auditd_logfile.stdout | default('/var/log/audit/audit.log', true) | dirname }}"
         file_type: file
+        hidden: true
       register: discovered_auditd_logs
 
     - name: "6.2.4.3 | PATCH | Ensure audit log files group owner is configured"
@@ -66,8 +69,6 @@
         path: "{{ item.path }}"
         group: root
       loop: "{{ discovered_auditd_logs.files }}"
-      loop_control:
-        label: "{{ item.path }}"
 
 - name: "6.2.4.4 | PATCH | Ensure the audit log file directory mode is configured"
   when:
@@ -76,6 +77,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.4.4
@@ -98,6 +100,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.4.5
@@ -106,14 +109,13 @@
     path: "{{ item.path }}"
     mode: 'u-x,g-wx,o-rwx'
   loop: "{{ prelim_auditd_conf_files.files }}"
-  loop_control:
-    label: "{{ item }}"
 
 - name: "6.2.4.6 | PATCH | Ensure audit configuration files owner is configured"
   when: ubtu22cis_rule_6_2_4_6
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.4.6
@@ -122,14 +124,13 @@
     path: "{{ item.path }}"
     owner: root
   loop: "{{ prelim_auditd_conf_files.files }}"
-  loop_control:
-    label: "{{ item.path }}"
 
 - name: "6.2.4.7 | PATCH | Ensure audit configuration files group owner is configured"
   when: ubtu22cis_rule_6_2_4_7
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.4.7
@@ -138,14 +139,15 @@
     path: "{{ item.path }}"
     group: root
   loop: "{{ prelim_auditd_conf_files.files }}"
-  loop_control:
-    label: "{{ item.path }}"
 
 - name: "6.2.4.8 | PATCH | Ensure audit tools mode is configured"
-  when: ubtu22cis_rule_6_2_4_8
+  when:
+    - ubtu22cis_rule_6_2_4_8
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.4.8
@@ -160,14 +162,15 @@
     - /sbin/autrace
     - /sbin/auditd
     - /sbin/augenrules
-  loop_control:
-    label: "{{ item }}"
 
 - name: "6.2.4.9 | PATCH | Ensure audit tools owner is configured"
-  when: ubtu22cis_rule_6_2_4_9
+  when:
+    - ubtu22cis_rule_6_2_4_9
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.4.9
@@ -183,14 +186,15 @@
     - /sbin/autrace
     - /sbin/auditd
     - /sbin/augenrules
-  loop_control:
-    label: "{{ item }}"
 
 - name: "6.2.4.10 | PATCH | Ensure audit tools group owner is configured"
-  when: ubtu22cis_rule_6_2_4_10
+  when:
+    - ubtu22cis_rule_6_2_4_10
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - auditd
     - rule_6.2.4.10
@@ -205,5 +209,3 @@
     - /sbin/autrace
     - /sbin/auditd
     - /sbin/augenrules
-  loop_control:
-    label: "{{ item }}"
