@@ -1,5 +1,4 @@
 ---
-# Post tasks
 
 - name: POST | Update sysctl
   when:
@@ -17,9 +16,10 @@
     - 60-disable_ipv6.conf
     - 60-netipv4_sysctl.conf
     - 60-netipv6_sysctl.conf
-  notify: Reload sysctl
-  loop_control:
-    label: "{{ item }}"
+  notify:
+    - Reload sysctl
+    - Flush ipv4 route table
+    - Flush ipv6 route table
 
 - name: POST | flush handlers
   ansible.builtin.meta: flush_handlers

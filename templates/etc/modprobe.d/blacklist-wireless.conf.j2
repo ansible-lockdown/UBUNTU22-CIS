@@ -1,6 +1,7 @@
 {{ file_managed_by_ansible }}
 
 # Discovered loaded wireless modules
-{% for module in discovered_loaded_wireless_modules.files | map(attribute='path') | map('basename') | map('regex_replace', '\.ko$', '') | sort %}
-install {{ module }} /bin/true
+{% for module in (discovered_loaded_wireless_modules.files | map(attribute='path') | map('basename') | map('regex_replace', '\.ko$', '') | list + discovered_wireless_modules_in_use.stdout_lines | default([])) | unique | sort %}
+install {{ module }} /bin/false
+blacklist {{ module }}
 {% endfor %}

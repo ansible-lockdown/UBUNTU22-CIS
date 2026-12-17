@@ -5,6 +5,7 @@
   tags:
     - level1-server
     - level1-workstation
+    - automated
     - patch
     - rule_2.3.1.1
     - chrony
@@ -28,14 +29,12 @@
       loop:
         - chrony
         - ntp
-      loop_control:
-        label: "{{ item }}"
 
     - name: "2.3.1.1 | PATCH | Ensure a single time synchronization daemon is in use | mask service"
       when:
         - ubtu22cis_time_sync_tool != "systemd-timesyncd"
         - "'systemd-timesyncd' in ansible_facts['packages']"
-      ansible.builtin.service:
+      ansible.builtin.systemd:
         name: systemd-timesyncd
         state: stopped
         enabled: false

@@ -5,6 +5,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.1
     - auditd
@@ -17,6 +18,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.2
     - auditd
@@ -29,6 +31,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.3
     - auditd
@@ -41,6 +44,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.4
     - auditd
@@ -54,6 +58,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.5
     - auditd
@@ -67,6 +72,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.6
     - auditd
@@ -91,6 +97,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.7
     - auditd
@@ -103,6 +110,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.8
     - auditd
@@ -115,6 +123,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.9
     - auditd
@@ -128,6 +137,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.10
     - auditd
@@ -140,6 +150,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.11
     - auditd
@@ -152,6 +163,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.12
     - auditd
@@ -164,6 +176,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.13
     - auditd
@@ -177,6 +190,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.14
     - auditd
@@ -190,6 +204,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.15
     - auditd
@@ -204,6 +219,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.16
     - auditd
@@ -218,6 +234,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.17
     - auditd
@@ -232,6 +249,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.18
     - auditd
@@ -246,6 +264,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.19
     - auditd
@@ -259,6 +278,7 @@
   tags:
     - level2-server
     - level2-workstation
+    - automated
     - patch
     - rule_6.2.3.20
     - auditd
@@ -269,15 +289,19 @@
   ansible.builtin.set_fact:
     update_audit_template: true
 
-- name: "6.2.3.21 | PATCH | Ensure the running and on disk configuration is the same"
-  when: ubtu22cis_rule_6_2_3_21
+- name: "6.2.3.21 | AUDIT | Ensure the running and on disk configuration is the same"
+  when:
+    - ubtu22cis_rule_6_2_3_21
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
+    - manual
     - scored
-    - patch
+    - audit
     - rule_6.2.3.21
     - auditd
     - NIST800-53R5_AU-3
   ansible.builtin.command: augenrules --check
   changed_when: false
+  check_mode: false
