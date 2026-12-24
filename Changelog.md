@@ -18,6 +18,7 @@
 - ci: Dependabot update target set to the 3.0.0 benchmark line
 - ci: actions/checkout 7.0.1, aws-actions/configure-aws-credentials 6.3.2
 - ci: actions.lock added
+- ci: add-to-project action pinned to v2.0.1
 - README rendered from the canonical template
 - README: pipeline badges read the published results
 - automated/manual classification tags on every control
